@@ -30,7 +30,7 @@ The app and installer are signed and timestamped with Voltura's existing **self-
 
 Move the pointer over the clock to reveal its three-line menu, or press **F10** to open it from the keyboard. Use the sliders button for **Settings**, the pin to keep the clock on top, or the minimize button to put it in the taskbar. The pointer-triggered menu hides when the pointer leaves the clock.
 
-In **Settings → Appearance**, pick **Light**, **Dark**, or **Follow Windows**. The clock controls, tooltips, and settings match your choice. Choose **Small**, **Default**, or **Large** and try fonts, colors, effects, and backgrounds in the live preview. **Reset appearance** restores the defaults for this tab. Choose **Save** to apply your changes.
+In **Settings → Appearance**, pick **Light**, **Dark**, or **Follow Windows**. The clock controls, tooltips, and settings match your choice. Choose **Small**, **Default**, or **Large** and try fonts, colors, effects, and backgrounds in the live preview. **Reset appearance** restores the defaults for this tab. Choose **Save** to apply your changes. The Windows file picker uses the Windows theme.
 
 ![TextClock in Light mode with its original textured background](site/assets/clock-light.png)
 

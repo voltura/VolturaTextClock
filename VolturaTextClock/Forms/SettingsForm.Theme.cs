@@ -13,7 +13,7 @@ public partial class SettingsForm
     protected override void WndProc(ref Message m)
     {
         base.WndProc(ref m);
-        if (palette != null && m.Msg is 0x0015 or 0x001A or 0x031A)
+        if (palette != null && AppPalette.IsThemeChange(m.Msg))
         {
             var updated = AppPalette.Resolve(appTheme);
             if (updated != palette)

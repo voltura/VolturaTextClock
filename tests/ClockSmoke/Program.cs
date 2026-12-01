@@ -23,13 +23,9 @@ internal static class Smoke
                 using var image = TextClock.Render(new TextClockTheme { Language = scene.Item2, ActiveColor = scene.Item3, InactiveColor = "#616A77", ActiveFont = "Consolas", InactiveFont = "Consolas", ActiveFontSize = 27, InactiveFontSize = 27 }, new Size(720, 720), new DateTime(2026, 11, 3, 10, 25, 0));
                 image.Save(Path.Combine(args[1], scene.Item1));
             }
-            var app = typeof(VolturaTextClockForm).Assembly;
-            var appTheme = app.GetType("VolturaTextClock.AppTheme")!;
-            var palette = app.GetType("VolturaTextClock.AppPalette")!.GetMethod("Resolve", Hidden)!
-                .Invoke(null, new[] { Enum.Parse(appTheme, "Light") });
-            var appearance = app.GetType("VolturaTextClock.ClockAppearance")!;
+            var appearance = typeof(VolturaTextClockForm).Assembly.GetType("VolturaTextClock.ClockAppearance")!;
             var source = new TextClockTheme { Language = TextClockTheme.LANGUAGE.English };
-            var display = (TextClockTheme)appearance.GetMethod("ForDisplay", Hidden)!.Invoke(null, new[] { source, palette })!;
+            var display = (TextClockTheme)appearance.GetMethod("ForDisplay", Hidden)!.Invoke(null, new object[] { source, true })!;
             using var background = (Image)appearance.GetMethod("LoadBackground", Hidden)!.Invoke(null, new object[] { source, true })!;
             using var light = TextClock.Render(display, new Size(720, 720), new DateTime(2026, 11, 3, 10, 25, 0), background);
             light.Save(Path.Combine(args[1], "clock-light.png"));
@@ -150,6 +146,15 @@ internal static class Smoke
                 Check((((Bitmap)picture.Image!).GetPixel(0, 0).GetBrightness() > .5f) == (themeName == "Light"), $"{themeName} renders the themed clock face");
             form.Close();
         }
+        Configure(false, "Light", "Small", "{\"ActiveColor\":\"#FFFFFF\",\"BackgroundTemplate\":\"None\"}");
+        using (var form = new VolturaTextClockForm())
+        {
+            form.Show(); Application.DoEvents();
+            var picture = (PictureBox)typeof(VolturaTextClockForm).GetField("clockPicBox", Hidden)!.GetValue(form)!;
+            Check(((Bitmap)picture.Image!).GetPixel(0, 0).GetBrightness() < .5f,
+                "legacy white letters keep a dark plain canvas in Light mode");
+            form.Close();
+        }
         Configure(false);
         Console.WriteLine("Checking Appearance preview, Save and reset");
         using (var settings = new SettingsForm())
@@ -249,9 +254,9 @@ internal static class Smoke
         Console.WriteLine("PASS taskbar/restore, startup, settings persistence and update version handling");
         Console.WriteLine("Rendered previews: " + Output);
 
-        void Configure(bool minimized, string appTheme = "System", string clockSize = "Default")
+        void Configure(bool minimized, string appTheme = "System", string clockSize = "Default", string clockTheme = "{}")
         {
-            File.WriteAllText(settingsFile, JsonConvert.SerializeObject(new { appSettings = new { autoStart = false, startMinimized = minimized, alwaysOnTop = false, automaticUpdateCheck = false, mainFormLocation = "40,40", clockTheme = "{}", appTheme, clockSize } }));
+            File.WriteAllText(settingsFile, JsonConvert.SerializeObject(new { appSettings = new { autoStart = false, startMinimized = minimized, alwaysOnTop = false, automaticUpdateCheck = false, mainFormLocation = "40,40", clockTheme, appTheme, clockSize } }));
             program.GetField("ConfigurationFile", Hidden)!.SetValue(null, settingsFile);
             if (program.GetField("AppConfig", Hidden)!.GetValue(null) is IDisposable previous) previous.Dispose();
             program.GetField("AppConfig", Hidden)!.SetValue(null, new ConfigurationBuilder().AddJsonFile(settingsFile).Build());

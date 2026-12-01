@@ -40,11 +40,24 @@ internal sealed record AppPalette(Color Surface, Color Field, Color Text, Color 
         if (SystemInformation.HighContrast)
             return new(SystemColors.Window, SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
                 SystemColors.WindowText, SystemColors.WindowText, SystemColors.Window, SystemColors.Window.GetBrightness() < .5f);
-        bool dark = theme == AppTheme.Dark || (theme == AppTheme.System &&
-            Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                "AppsUseLightTheme", 1) is 0);
+        bool dark = theme == AppTheme.Dark || (theme == AppTheme.System && WindowsUsesDarkMode());
         return dark ? DarkMode : Light;
     }
+
+    private static bool WindowsUsesDarkMode()
+    {
+        try
+        {
+            return Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme", 1) is 0;
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool IsThemeChange(int message) => message is 0x0015 or 0x001A or 0x031A;
 
     internal void ApplyTitleBar(Form form)
     {
@@ -55,7 +68,8 @@ internal sealed record AppPalette(Color Surface, Color Field, Color Text, Color 
 
     internal void ApplyControls(Control control, Button primary)
     {
-        control.BackColor = control is Button or ComboBox or TextBox ? Field : Surface;
+        Color? swatch = control.Tag is Color color ? color : null;
+        control.BackColor = swatch ?? (control is Button or ComboBox or TextBox ? Field : Surface);
         control.ForeColor = Equals(control.Tag, "muted") ? Muted : Text;
         switch (control)
         {
@@ -64,8 +78,8 @@ internal sealed record AppPalette(Color Surface, Color Field, Color Text, Color 
             case SettingsCheckBox check: check.Palette = this; break;
             case Button button:
                 button.FlatAppearance.BorderColor = button == primary ? Accent : Border;
-                button.FlatAppearance.MouseOverBackColor = Highlight;
-                button.FlatAppearance.MouseDownBackColor = Highlight;
+                button.FlatAppearance.MouseOverBackColor = swatch ?? Highlight;
+                button.FlatAppearance.MouseDownBackColor = swatch ?? Highlight;
                 break;
             case LinkLabel link:
                 link.LinkColor = Accent;

@@ -12,6 +12,8 @@ namespace VolturaTextClock
     internal static class ClockAppearance
     {
         private static readonly TextClockTheme Defaults = new();
+        private static readonly Color LightCanvas = Color.FromArgb(255, 253, 248);
+        private static readonly Color DarkCanvas = Color.FromArgb(20, 24, 29);
 
         internal static TextClockTheme LoadTheme()
         {
@@ -42,9 +44,35 @@ namespace VolturaTextClock
             catch (ArgumentException) { return fallback; }
         }
 
-        internal static TextClockTheme ForDisplay(TextClockTheme theme, AppPalette palette)
+        internal static bool UsesLightCanvas(TextClockTheme theme, AppPalette palette)
         {
-            if (palette.Dark || theme.BackgroundTemplate is not ("Original" or "None")) return theme;
+            if (theme.BackgroundTemplate is not ("Original" or "None")) return false;
+            if (!theme.CustomActiveColor && theme.ActiveColor == Defaults.ActiveColor) return !palette.Dark;
+
+            var active = ColorTranslator.FromHtml(theme.ActiveColor);
+            double luminance = Luminance(active);
+            double lightContrast = Contrast(luminance, Luminance(LightCanvas));
+            double darkContrast = Contrast(luminance, Luminance(DarkCanvas));
+            return palette.Dark ? darkContrast < 3 && lightContrast > darkContrast : lightContrast >= 3 || lightContrast >= darkContrast;
+
+            static double Contrast(double a, double b) => (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
+
+            static double Luminance(Color color)
+            {
+                static double Linear(byte channel)
+                {
+                    double value = channel / 255d;
+                    return value <= .04045 ? value / 12.92 : Math.Pow((value + .055) / 1.055, 2.4);
+                }
+                return .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
+            }
+        }
+
+        internal static Color CanvasColor(bool light) => light ? LightCanvas : DarkCanvas;
+
+        internal static TextClockTheme ForDisplay(TextClockTheme theme, bool lightCanvas)
+        {
+            if (!lightCanvas) return theme;
             var display = theme.Copy();
             if (!display.CustomActiveColor && display.ActiveColor == Defaults.ActiveColor)
                 display.ActiveColor = "#292521";

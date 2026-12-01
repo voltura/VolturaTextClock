@@ -43,7 +43,7 @@ internal static class Program
         catch (Exception error)
         {
             Log.Error = error;
-            Forms.Controls.AppearanceDialog.ShowMessage(null, AppPalette.Resolve(AppearancePreferences.Theme),
+            Forms.Controls.AppearanceDialog.ShowMessage(null, AppTheme.Light,
                 UiText.Get("StartupFailed"), "Voltura TextClock");
             return 1;
         }

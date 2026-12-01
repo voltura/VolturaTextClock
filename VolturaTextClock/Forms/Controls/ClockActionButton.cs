@@ -13,6 +13,8 @@ internal sealed class ClockActionButton : Button
     internal AppPalette Palette { get; set; }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal bool Selected { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool KeyboardMenu { get; set; }
 
     internal ClockActionButton(string action)
     {
@@ -26,11 +28,13 @@ internal sealed class ClockActionButton : Button
         TabStop = true;
         MouseEnter += (_, _) => { hover = true; Invalidate(); };
         MouseLeave += (_, _) => { hover = false; Invalidate(); };
+        GotFocus += (_, _) => Invalidate();
+        LostFocus += (_, _) => Invalidate();
     }
     protected override void OnPaint(PaintEventArgs e)
     {
         if (Palette == null) return;
-        bool focus = Focused && ShowFocusCues;
+        bool focus = Focused && (KeyboardMenu || ShowFocusCues);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         e.Graphics.ScaleTransform(Width / 36f, Height / 36f);
         using var shape = new GraphicsPath();

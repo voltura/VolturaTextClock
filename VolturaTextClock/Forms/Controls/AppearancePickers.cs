@@ -8,9 +8,9 @@ namespace VolturaTextClock.Forms.Controls;
 internal static class AppearancePickers
 {
     internal static (string Family, float Size, bool Bold, bool Italic)? ChooseFont(
-        Form owner, AppPalette palette, string title, string family, float size, bool bold, bool italic)
+        Form owner, AppTheme appTheme, string title, string family, float size, bool bold, bool italic)
     {
-        using var dialog = new AppearanceDialog(owner, palette, title, "Ok");
+        using var dialog = new AppearanceDialog(owner, appTheme, title, "Ok");
         using var installed = new InstalledFontCollection();
         var families = installed.Families;
         var names = families.Select(font => font.Name).Append(family)
@@ -61,9 +61,9 @@ internal static class AppearancePickers
         }
     }
 
-    internal static string ChooseColor(Form owner, AppPalette palette, string title, Color initial)
+    internal static string ChooseColor(Form owner, AppTheme appTheme, string title, Color initial)
     {
-        using var dialog = new AppearanceDialog(owner, palette, title, "Ok");
+        using var dialog = new AppearanceDialog(owner, appTheme, title, "Ok");
         var field = new TextBox
         {
             Text = ToHex(initial), MaxLength = 7, Width = 110, BorderStyle = BorderStyle.FixedSingle,
@@ -75,7 +75,8 @@ internal static class AppearancePickers
         {
             var button = new Button
             {
-                AccessibleName = preset, Width = 23, Height = 23, Margin = new Padding(3), FlatStyle = FlatStyle.Flat
+                AccessibleName = preset, Width = 23, Height = 23, Margin = new Padding(3),
+                FlatStyle = FlatStyle.Flat, Tag = ColorTranslator.FromHtml(preset)
             };
             button.Click += (_, _) => field.Text = preset;
             swatches.Controls.Add(button);
@@ -85,7 +86,7 @@ internal static class AppearancePickers
         preview.Paint += (_, e) =>
         {
             e.Graphics.Clear(value);
-            using var border = new Pen(palette.Border);
+            using var border = new Pen(dialog.Palette.Border);
             e.Graphics.DrawRectangle(border, 0, 0, preview.Width - 1, preview.Height - 1);
         };
         field.TextChanged += (_, _) =>
@@ -100,17 +101,6 @@ internal static class AppearancePickers
         };
         AddField(dialog, "HexColor", field);
         dialog.Content.Controls.AddRange(new Control[] { swatches, preview });
-        dialog.Load += (_, _) =>
-        {
-            for (int index = 0; index < presets.Length; index++)
-            {
-                var button = (Button)swatches.Controls[index];
-                var color = ColorTranslator.FromHtml(presets[index]);
-                button.BackColor = color;
-                button.FlatAppearance.MouseOverBackColor = color;
-                button.FlatAppearance.MouseDownBackColor = color;
-            }
-        };
         return dialog.ShowOn(owner) == DialogResult.OK ? ToHex(value) : null;
 
         static string ToHex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";

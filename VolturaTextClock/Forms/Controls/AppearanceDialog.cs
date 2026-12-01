@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -5,16 +6,18 @@ namespace VolturaTextClock.Forms.Controls;
 
 internal sealed class AppearanceDialog : Form
 {
-    private readonly AppPalette palette;
+    private readonly AppTheme appTheme;
     private readonly FlowLayoutPanel buttons;
     private readonly Button confirm;
     internal FlowLayoutPanel Content { get; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal AppPalette Palette { get; private set; }
     internal void SetCanConfirm(bool enabled) => confirm.Enabled = enabled;
 
-    internal AppearanceDialog(Form owner, AppPalette palette, string title, string confirmKey, string cancelKey = "Cancel")
+    internal AppearanceDialog(Form owner, AppTheme appTheme, string title, string confirmKey, string cancelKey = "Cancel")
     {
         SuspendLayout();
-        this.palette = palette;
+        this.appTheme = appTheme;
         Text = title;
         Icon = owner?.Icon;
         Font = new Font("Segoe UI", 10);
@@ -41,8 +44,7 @@ internal sealed class AppearanceDialog : Form
             Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Margin = new Padding(0, 12, 0, 0)
         };
         confirm = AddButton(confirmKey, cancelKey == "No" ? DialogResult.Yes : DialogResult.OK);
-        if (cancelKey != null)
-            CancelButton = AddButton(cancelKey, cancelKey == "No" ? DialogResult.No : DialogResult.Cancel);
+        CancelButton = cancelKey == null ? confirm : AddButton(cancelKey, cancelKey == "No" ? DialogResult.No : DialogResult.Cancel);
         AcceptButton = confirm;
         layout.Controls.Add(Content, 0, 0);
         layout.Controls.Add(buttons, 0, 1);
@@ -68,14 +70,29 @@ internal sealed class AppearanceDialog : Form
 
     protected override void OnLoad(EventArgs e)
     {
-        palette.ApplyControls(this, confirm);
-        palette.ApplyTitleBar(this);
+        ApplyPalette();
         base.OnLoad(e);
     }
 
-    internal static DialogResult ShowMessage(Form owner, AppPalette palette, string message, string title, bool confirm = false)
+    protected override void WndProc(ref Message message)
     {
-        using var dialog = new AppearanceDialog(owner, palette, title, confirm ? "Yes" : "Ok", confirm ? "No" : null);
+        base.WndProc(ref message);
+        if (Palette != null && AppPalette.IsThemeChange(message.Msg)) ApplyPalette();
+    }
+
+    private void ApplyPalette()
+    {
+        var updated = AppPalette.Resolve(appTheme);
+        if (updated == Palette) return;
+        Palette = updated;
+        Palette.ApplyControls(this, confirm);
+        Palette.ApplyTitleBar(this);
+        Invalidate(true);
+    }
+
+    internal static DialogResult ShowMessage(Form owner, AppTheme appTheme, string message, string title, bool confirm = false)
+    {
+        using var dialog = new AppearanceDialog(owner, appTheme, title, confirm ? "Yes" : "Ok", confirm ? "No" : null);
         dialog.Content.Controls.Add(new Label { Text = message, AutoSize = true, MaximumSize = new Size(380, 0) });
         return dialog.ShowOn(owner);
     }

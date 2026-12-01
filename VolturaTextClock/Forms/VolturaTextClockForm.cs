@@ -14,12 +14,14 @@ public partial class VolturaTextClockForm : Form
     private AppTheme appTheme;
     private ClockSize clockSize;
     private AppPalette palette;
+    private bool lightCanvas;
+    private string clockMonitor;
     private Image clockBackground;
     private readonly ClockButtonPanel buttonPanel = new() { Visible = false };
     private readonly ClockActionButton[] actionButtons;
     private readonly ToolTip actionHints = new() { OwnerDraw = true, InitialDelay = 500 };
     private ClockActionButton MenuButton => actionButtons[^1];
-    private bool buttonsExpanded, mouseInside, keyboardMenu, showingDialog;
+    private bool buttonsExpanded, mouseInside, keyboardMenu, showingDialog, closing;
 
     public VolturaTextClockForm()
     {
@@ -50,13 +52,21 @@ public partial class VolturaTextClockForm : Form
             control.MouseMove += (_, _) =>
             {
                 if (!PointerIsInside()) return;
-                keyboardMenu = false;
+                if (keyboardMenu)
+                {
+                    keyboardMenu = false;
+                    mouseInside = true;
+                    LayoutButtons();
+                    return;
+                }
                 SetPointerPresence(true);
             };
             control.MouseLeave += (_, _) => SetPointerPresence(PointerIsInside());
         }
         clockPicBox.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) SetPointerPresence(true); };
+        clockPicBox.MouseCaptureChanged += (_, _) => RefitOnMonitorChange();
         clockPicBox.SizeChanged += (_, _) => LayoutButtons();
+        LocationChanged += (_, _) => RefitOnMonitorChange();
         Resize += (_, _) =>
         {
             if (WindowState == FormWindowState.Minimized) DismissMenu();
@@ -65,7 +75,7 @@ public partial class VolturaTextClockForm : Form
         VisibleChanged += (_, _) => RenderClock();
         DpiChanged += (_, _) => BeginInvoke(new Action(() =>
         {
-            if (IsDisposed || WindowState != FormWindowState.Normal) return;
+            if (closing || IsDisposed || WindowState != FormWindowState.Normal) return;
             ApplyClockSize();
             LayoutButtons();
             RenderClock();
@@ -82,9 +92,18 @@ public partial class VolturaTextClockForm : Form
 
     private int ScaleToDpi(int value) => (int)Math.Round(value * DeviceDpi / 96f);
 
-    private void ApplyClockSize()
+    private void RefitOnMonitorChange()
     {
-        var area = Screen.FromControl(this).WorkingArea;
+        if (closing || Disposing || clockMonitor == null || clockPicBox.Capture || WindowState != FormWindowState.Normal) return;
+        var screen = Screen.FromControl(this);
+        if (screen.DeviceName != clockMonitor) ApplyClockSize(screen);
+    }
+
+    private void ApplyClockSize(Screen screen = null)
+    {
+        screen ??= Screen.FromControl(this);
+        clockMonitor = screen.DeviceName;
+        var area = screen.WorkingArea;
         int side = ScaleToDpi(AppearancePreferences.ClockSide(clockSize));
         if (area.Width <= 0 || area.Height <= 0)
         {
@@ -111,8 +130,9 @@ public partial class VolturaTextClockForm : Form
     private void ApplyPalette(AppPalette updated)
     {
         palette = updated;
-        displayTheme = ClockAppearance.ForDisplay(theme, palette);
-        var replacement = ClockAppearance.LoadBackground(theme, !palette.Dark);
+        lightCanvas = ClockAppearance.UsesLightCanvas(theme, palette);
+        displayTheme = ClockAppearance.ForDisplay(theme, lightCanvas);
+        var replacement = ClockAppearance.LoadBackground(theme, lightCanvas);
         clockBackground?.Dispose();
         clockBackground = replacement;
         buttonPanel.Palette = palette;
@@ -123,7 +143,7 @@ public partial class VolturaTextClockForm : Form
 
     private void RenderClock()
     {
-        if (IsDisposed || displayTheme == null || !Visible || WindowState == FormWindowState.Minimized ||
+        if (closing || IsDisposed || displayTheme == null || !Visible || WindowState == FormWindowState.Minimized ||
             clockPicBox.Width <= 0 || clockPicBox.Height <= 0)
         {
             clockTimer.Stop();
@@ -131,7 +151,7 @@ public partial class VolturaTextClockForm : Form
         }
         var now = DateTime.Now;
         var image = TextClock.Render(displayTheme, clockPicBox.ClientSize, now, clockBackground,
-            TextClock.GetIntensity(displayTheme, now), palette.Field);
+            TextClock.GetIntensity(displayTheme, now), ClockAppearance.CanvasColor(lightCanvas));
         var previous = clockPicBox.Image;
         clockPicBox.Image = image;
         previous?.Dispose();
@@ -165,7 +185,7 @@ public partial class VolturaTextClockForm : Form
     protected override void WndProc(ref Message m)
     {
         base.WndProc(ref m);
-        if (palette != null && m.Msg is 0x0015 or 0x001A or 0x031A)
+        if (!closing && palette != null && AppPalette.IsThemeChange(m.Msg))
         {
             var updated = AppPalette.Resolve(appTheme);
             if (updated != palette) ApplyPalette(updated);
@@ -198,7 +218,7 @@ public partial class VolturaTextClockForm : Form
     {
         DismissMenu();
         showingDialog = true;
-        try { return AppearanceDialog.ShowMessage(this, palette, UiText.Get(question), caption, confirm: true); }
+        try { return AppearanceDialog.ShowMessage(this, appTheme, UiText.Get(question), caption, confirm: true); }
         finally
         {
             showingDialog = false;
@@ -206,11 +226,12 @@ public partial class VolturaTextClockForm : Form
         }
     }
 
-    private bool PointerIsInside() => clockPicBox.ClientRectangle.Contains(clockPicBox.PointToClient(Cursor.Position));
+    private bool PointerIsInside() => !closing && !Disposing && !IsDisposed && Visible && clockPicBox.IsHandleCreated &&
+        clockPicBox.ClientRectangle.Contains(clockPicBox.PointToClient(Cursor.Position));
 
     private void SetPointerPresence(bool inside)
     {
-        if (showingDialog || WindowState != FormWindowState.Normal) return;
+        if (closing || Disposing || IsDisposed || showingDialog || WindowState != FormWindowState.Normal) return;
         if (inside)
         {
             if (mouseInside) return;
@@ -280,7 +301,7 @@ public partial class VolturaTextClockForm : Form
 
     private void LayoutButtons()
     {
-        if (actionButtons == null) return;
+        if (closing || Disposing || IsDisposed || actionButtons == null) return;
         bool visible = (mouseInside || keyboardMenu) && WindowState == FormWindowState.Normal && !showingDialog;
         if (!visible && buttonPanel.Visible)
         {
@@ -301,6 +322,7 @@ public partial class VolturaTextClockForm : Form
         int left = padding;
         foreach (var button in actionButtons)
         {
+            button.KeyboardMenu = keyboardMenu;
             button.Visible = buttonsExpanded || button == MenuButton;
             if (!button.Visible) continue;
             button.SetBounds(left, padding, size, size);
@@ -346,6 +368,12 @@ public partial class VolturaTextClockForm : Form
     {
         var position = WindowState == FormWindowState.Normal ? Location : RestoreBounds.Location;
         AppConfig.AddOrUpdateAppSetting("mainFormLocation", $"{position.X},{position.Y}");
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        closing = !e.Cancel;
     }
 
     protected override CreateParams CreateParams

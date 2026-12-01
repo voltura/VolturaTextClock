@@ -21,6 +21,7 @@ namespace VolturaTextClock
         private AppTheme appTheme = AppearancePreferences.Theme;
         private ClockSize clockSize = AppearancePreferences.Size;
         private AppPalette palette;
+        private bool lightPreviewCanvas;
         private PictureBox preview;
         private CheckBox startWithWindows, startMinimized, alwaysOnTop, automaticUpdates, glow, flicker;
         private ComboBox language, background, themeChoice, sizeChoice;
@@ -51,13 +52,15 @@ namespace VolturaTextClock
         private void RefreshPreview(bool reloadBackground = false)
         {
             if (initializing) return;
-            if (reloadBackground)
+            bool useLightCanvas = ClockAppearance.UsesLightCanvas(theme, palette);
+            if (reloadBackground || useLightCanvas != lightPreviewCanvas)
             {
-                var replacement = ClockAppearance.LoadBackground(theme, !palette.Dark);
+                var replacement = ClockAppearance.LoadBackground(theme, useLightCanvas);
                 previewBackground?.Dispose();
                 previewBackground = replacement;
             }
-            previewTheme = ClockAppearance.ForDisplay(theme, palette);
+            lightPreviewCanvas = useLightCanvas;
+            previewTheme = ClockAppearance.ForDisplay(theme, lightPreviewCanvas);
             RenderPreview();
             UpdatePreviewAnimation();
             activeFont.Text = $"{theme.ActiveFont}, {theme.ActiveFontSize:0} px" + (theme.ActiveBold ? ", " + UiText.Get("Bold") : "") + (theme.ActiveItalic ? ", " + UiText.Get("Italic") : "");
@@ -73,7 +76,7 @@ namespace VolturaTextClock
             var now = DateTime.Now;
             int side = Math.Max(1, Math.Min(preview.ClientSize.Width, preview.ClientSize.Height) * AppearancePreferences.ClockSide(clockSize) / 640);
             var image = TextClock.Render(previewTheme, new Size(side, side), now, previewBackground,
-                TextClock.GetIntensity(previewTheme, now), palette.Field);
+                TextClock.GetIntensity(previewTheme, now), ClockAppearance.CanvasColor(lightPreviewCanvas));
             var previous = preview.Image;
             preview.Image = image;
             previous?.Dispose();
@@ -109,7 +112,7 @@ namespace VolturaTextClock
 
         private void ChooseFont(bool active)
         {
-            var choice = AppearancePickers.ChooseFont(this, palette, UiText.Get(active ? "ActiveFont" : "InactiveFont"),
+            var choice = AppearancePickers.ChooseFont(this, appTheme, UiText.Get(active ? "ActiveFont" : "InactiveFont"),
                 active ? theme.ActiveFont : theme.InactiveFont, active ? theme.ActiveFontSize : theme.InactiveFontSize,
                 active ? theme.ActiveBold : theme.InactiveBold, active ? theme.ActiveItalic : theme.InactiveItalic);
             if (choice is not { } font) return;
@@ -121,8 +124,9 @@ namespace VolturaTextClock
         private void ChooseColor(string kind)
         {
             string current = kind == "Active" ? previewTheme.ActiveColor : kind == "Inactive" ? previewTheme.InactiveColor : previewTheme.GlowColor;
-            string color = AppearancePickers.ChooseColor(this, palette, UiText.Get(kind), ColorTranslator.FromHtml(current));
-            if (color == null) return;
+            var initial = ColorTranslator.FromHtml(current);
+            string color = AppearancePickers.ChooseColor(this, appTheme, UiText.Get(kind), initial);
+            if (color == null || ColorTranslator.FromHtml(color).ToArgb() == initial.ToArgb()) return;
             if (kind == "Active") { theme.ActiveColor = color; theme.CustomActiveColor = true; }
             else if (kind == "Inactive") { theme.InactiveColor = color; theme.CustomInactiveColor = true; }
             else { theme.GlowColor = color; theme.CustomGlowColor = true; }
@@ -142,7 +146,7 @@ namespace VolturaTextClock
                 else background.SelectedItem = "Custom";
             }
             catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is OutOfMemoryException || ex is UnauthorizedAccessException)
-            { AppearanceDialog.ShowMessage(this, palette, UiText.Get("BadImage"), UiText.Get("Background")); }
+            { AppearanceDialog.ShowMessage(this, appTheme, UiText.Get("BadImage"), UiText.Get("Background")); }
         }
 
         private void SaveSettings()
@@ -165,7 +169,7 @@ namespace VolturaTextClock
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
                 Log.Error = error;
-                AppearanceDialog.ShowMessage(this, palette, UiText.Get("SaveFailed"), UiText.Get("Settings"));
+                AppearanceDialog.ShowMessage(this, appTheme, UiText.Get("SaveFailed"), UiText.Get("Settings"));
             }
         }
 
