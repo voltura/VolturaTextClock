@@ -170,6 +170,18 @@ internal static class Smoke
             }
             form.Close();
         }
+        Configure(false, "Light", "Small", "{\"ActiveColor\":\"#909090\",\"InactiveColor\":\"#202020\",\"BackgroundTemplate\":\"None\",\"Glow\":false,\"Flicker\":true}");
+        using (var form = new VolturaTextClockForm())
+        {
+            form.Show(); Application.DoEvents();
+            if (!SystemInformation.HighContrast)
+            {
+                var canvas = typeof(VolturaTextClockForm).GetField("canvas", Hidden)!.GetValue(form)!;
+                Check(canvas.GetType().GetProperty("ActiveOutline")!.GetValue(canvas) is Color,
+                    "the active color stays outlined throughout flicker");
+            }
+            form.Close();
+        }
         Configure(false);
         Console.WriteLine("Checking Appearance preview, Save and reset");
         using (var settings = new SettingsForm())

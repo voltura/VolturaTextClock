@@ -51,21 +51,30 @@ namespace VolturaTextClock
             const double minimumContrast = 3;
             bool customActive = theme.CustomActiveColor || theme.ActiveColor != Defaults.ActiveColor;
             bool customInactive = theme.CustomInactiveColor || theme.InactiveColor != Defaults.InactiveColor;
-            double active = Luminance(ColorTranslator.FromHtml(theme.ActiveColor));
+            var active = ColorTranslator.FromHtml(theme.ActiveColor);
+            double alpha = (int)(255 * TextClock.GetMinimumIntensity(theme)) / 255d;
             double inactive = Luminance(ColorTranslator.FromHtml(theme.InactiveColor));
             double light = Luminance(LightCanvas);
             double dark = Luminance(DarkCanvas);
-            bool lightReadable = Readable(light);
-            bool darkReadable = Readable(dark);
+            double activeOnLight = ActiveContrast(LightCanvas, light);
+            double activeOnDark = ActiveContrast(DarkCanvas, dark);
+            bool lightReadable = Readable(activeOnLight, light);
+            bool darkReadable = Readable(activeOnDark, dark);
             bool lightCanvas = lightReadable == darkReadable ? !palette.Dark : lightReadable;
             double canvas = lightCanvas ? light : dark;
             Color outline = lightCanvas ? DarkCanvas : LightCanvas;
             return new ClockCanvas(lightCanvas,
-                customActive && Contrast(active, canvas) < minimumContrast ? outline : null,
+                customActive && (lightCanvas ? activeOnLight : activeOnDark) < minimumContrast ? outline : null,
                 customInactive && Contrast(inactive, canvas) < minimumContrast ? outline : null);
 
-            bool Readable(double canvas) =>
-                (!customActive || Contrast(active, canvas) >= minimumContrast) &&
+            double ActiveContrast(Color background, double canvas) =>
+                Contrast(Luminance(Color.FromArgb(Composite(active.R, background.R), Composite(active.G, background.G),
+                    Composite(active.B, background.B))), canvas);
+
+            int Composite(byte foreground, byte background) => (int)Math.Round(alpha * foreground + (1 - alpha) * background);
+
+            bool Readable(double activeContrast, double canvas) =>
+                (!customActive || activeContrast >= minimumContrast) &&
                 (!customInactive || Contrast(inactive, canvas) >= minimumContrast);
 
             static double Contrast(double a, double b) => (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);

@@ -7,8 +7,13 @@ namespace VolturaTextClock.Library
 {
     public static class TextClock
     {
+        private const float FlickerAverage = .88f;
+        private const float FlickerAmplitude = .12f;
+
         public static float GetIntensity(TextClockTheme theme, DateTime time) =>
-            theme.Flicker ? .88f + .12f * (float)Math.Sin(time.TimeOfDay.TotalSeconds * 4) : 1;
+            theme.Flicker ? FlickerAverage + FlickerAmplitude * (float)Math.Sin(time.TimeOfDay.TotalSeconds * 4) : 1;
+
+        public static float GetMinimumIntensity(TextClockTheme theme) => theme.Flicker ? FlickerAverage - FlickerAmplitude : 1;
 
         public static Bitmap Render(TextClockTheme theme, Size size, DateTime time, Image background = null, float intensity = 1) =>
             Render(theme, size, time, background, intensity, Color.FromArgb(20, 24, 29));
