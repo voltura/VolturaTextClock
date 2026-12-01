@@ -21,7 +21,7 @@ namespace VolturaTextClock
         private AppTheme appTheme = AppearancePreferences.Theme;
         private ClockSize clockSize = AppearancePreferences.Size;
         private AppPalette palette;
-        private bool lightPreviewCanvas;
+        private ClockCanvas previewCanvas;
         private PictureBox preview;
         private CheckBox startWithWindows, startMinimized, alwaysOnTop, automaticUpdates, glow, flicker;
         private ComboBox language, background, themeChoice, sizeChoice;
@@ -52,15 +52,15 @@ namespace VolturaTextClock
         private void RefreshPreview(bool reloadBackground = false)
         {
             if (initializing) return;
-            bool useLightCanvas = ClockAppearance.UsesLightCanvas(theme, palette);
-            if (reloadBackground || useLightCanvas != lightPreviewCanvas)
+            var canvas = ClockAppearance.ResolveCanvas(theme, palette);
+            if (reloadBackground || canvas.Light != previewCanvas.Light)
             {
-                var replacement = ClockAppearance.LoadBackground(theme, useLightCanvas);
+                var replacement = ClockAppearance.LoadBackground(theme, canvas.Light);
                 previewBackground?.Dispose();
                 previewBackground = replacement;
             }
-            lightPreviewCanvas = useLightCanvas;
-            previewTheme = ClockAppearance.ForDisplay(theme, lightPreviewCanvas);
+            previewCanvas = canvas;
+            previewTheme = ClockAppearance.ForDisplay(theme, previewCanvas.Light);
             RenderPreview();
             UpdatePreviewAnimation();
             activeFont.Text = $"{theme.ActiveFont}, {theme.ActiveFontSize:0} px" + (theme.ActiveBold ? ", " + UiText.Get("Bold") : "") + (theme.ActiveItalic ? ", " + UiText.Get("Italic") : "");
@@ -76,7 +76,7 @@ namespace VolturaTextClock
             var now = DateTime.Now;
             int side = Math.Max(1, Math.Min(preview.ClientSize.Width, preview.ClientSize.Height) * AppearancePreferences.ClockSide(clockSize) / 640);
             var image = TextClock.Render(previewTheme, new Size(side, side), now, previewBackground,
-                TextClock.GetIntensity(previewTheme, now), ClockAppearance.CanvasColor(lightPreviewCanvas));
+                TextClock.GetIntensity(previewTheme, now), previewCanvas.Fill, previewCanvas.ActiveOutline, previewCanvas.InactiveOutline);
             var previous = preview.Image;
             preview.Image = image;
             previous?.Dispose();

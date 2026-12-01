@@ -44,16 +44,29 @@ namespace VolturaTextClock
             catch (ArgumentException) { return fallback; }
         }
 
-        internal static bool UsesLightCanvas(TextClockTheme theme, AppPalette palette)
+        internal static ClockCanvas ResolveCanvas(TextClockTheme theme, AppPalette palette)
         {
-            if (theme.BackgroundTemplate is not ("Original" or "None")) return false;
-            if (!theme.CustomActiveColor && theme.ActiveColor == Defaults.ActiveColor) return !palette.Dark;
+            if (theme.BackgroundTemplate is not ("Original" or "None")) return default;
 
-            var active = ColorTranslator.FromHtml(theme.ActiveColor);
-            double luminance = Luminance(active);
-            double lightContrast = Contrast(luminance, Luminance(LightCanvas));
-            double darkContrast = Contrast(luminance, Luminance(DarkCanvas));
-            return palette.Dark ? darkContrast < 3 && lightContrast > darkContrast : lightContrast >= 3 || lightContrast >= darkContrast;
+            const double minimumContrast = 3;
+            bool customActive = theme.CustomActiveColor || theme.ActiveColor != Defaults.ActiveColor;
+            bool customInactive = theme.CustomInactiveColor || theme.InactiveColor != Defaults.InactiveColor;
+            double active = Luminance(ColorTranslator.FromHtml(theme.ActiveColor));
+            double inactive = Luminance(ColorTranslator.FromHtml(theme.InactiveColor));
+            double light = Luminance(LightCanvas);
+            double dark = Luminance(DarkCanvas);
+            bool lightReadable = Readable(light);
+            bool darkReadable = Readable(dark);
+            bool lightCanvas = lightReadable == darkReadable ? !palette.Dark : lightReadable;
+            double canvas = lightCanvas ? light : dark;
+            Color outline = lightCanvas ? DarkCanvas : LightCanvas;
+            return new ClockCanvas(lightCanvas,
+                customActive && Contrast(active, canvas) < minimumContrast ? outline : null,
+                customInactive && Contrast(inactive, canvas) < minimumContrast ? outline : null);
+
+            bool Readable(double canvas) =>
+                (!customActive || Contrast(active, canvas) >= minimumContrast) &&
+                (!customInactive || Contrast(inactive, canvas) >= minimumContrast);
 
             static double Contrast(double a, double b) => (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
 
@@ -114,5 +127,10 @@ namespace VolturaTextClock
                 original.Width, original.Height, GraphicsUnit.Pixel, attributes);
             return light;
         }
+    }
+
+    internal readonly record struct ClockCanvas(bool Light, Color? ActiveOutline, Color? InactiveOutline)
+    {
+        internal Color Fill => ClockAppearance.CanvasColor(Light);
     }
 }

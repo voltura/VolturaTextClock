@@ -155,6 +155,21 @@ internal static class Smoke
                 "legacy white letters keep a dark plain canvas in Light mode");
             form.Close();
         }
+        Configure(false, "Dark", "Small", "{\"ActiveColor\":\"#292521\",\"InactiveColor\":\"#FFFFFF\",\"BackgroundTemplate\":\"None\"}");
+        using (var form = new VolturaTextClockForm())
+        {
+            form.Show(); Application.DoEvents();
+            if (!SystemInformation.HighContrast)
+            {
+                var canvas = typeof(VolturaTextClockForm).GetField("canvas", Hidden)!.GetValue(form)!;
+                var canvasType = canvas.GetType();
+                Check(canvasType.GetProperty("Light")!.GetValue(canvas) is false, "conflicting custom colors retain the chosen dark canvas");
+                Check(canvasType.GetProperty("ActiveOutline")!.GetValue(canvas) is Color &&
+                    canvasType.GetProperty("InactiveOutline")!.GetValue(canvas) is null,
+                    "the low-contrast active letters gain an outline without changing readable inactive letters");
+            }
+            form.Close();
+        }
         Configure(false);
         Console.WriteLine("Checking Appearance preview, Save and reset");
         using (var settings = new SettingsForm())

@@ -14,7 +14,7 @@ public partial class VolturaTextClockForm : Form
     private AppTheme appTheme;
     private ClockSize clockSize;
     private AppPalette palette;
-    private bool lightCanvas;
+    private ClockCanvas canvas;
     private string clockMonitor;
     private Image clockBackground;
     private readonly ClockButtonPanel buttonPanel = new() { Visible = false };
@@ -130,9 +130,9 @@ public partial class VolturaTextClockForm : Form
     private void ApplyPalette(AppPalette updated)
     {
         palette = updated;
-        lightCanvas = ClockAppearance.UsesLightCanvas(theme, palette);
-        displayTheme = ClockAppearance.ForDisplay(theme, lightCanvas);
-        var replacement = ClockAppearance.LoadBackground(theme, lightCanvas);
+        canvas = ClockAppearance.ResolveCanvas(theme, palette);
+        displayTheme = ClockAppearance.ForDisplay(theme, canvas.Light);
+        var replacement = ClockAppearance.LoadBackground(theme, canvas.Light);
         clockBackground?.Dispose();
         clockBackground = replacement;
         buttonPanel.Palette = palette;
@@ -151,7 +151,7 @@ public partial class VolturaTextClockForm : Form
         }
         var now = DateTime.Now;
         var image = TextClock.Render(displayTheme, clockPicBox.ClientSize, now, clockBackground,
-            TextClock.GetIntensity(displayTheme, now), ClockAppearance.CanvasColor(lightCanvas));
+            TextClock.GetIntensity(displayTheme, now), canvas.Fill, canvas.ActiveOutline, canvas.InactiveOutline);
         var previous = clockPicBox.Image;
         clockPicBox.Image = image;
         previous?.Dispose();
