@@ -85,8 +85,13 @@ public partial class VolturaTextClockForm : Form
     private void ApplyClockSize()
     {
         var area = Screen.FromControl(this).WorkingArea;
-        int side = Math.Max(1, Math.Min(ScaleToDpi(AppearancePreferences.ClockSide(clockSize)),
-            Math.Min(area.Width, area.Height) - ScaleToDpi(16)));
+        int side = ScaleToDpi(AppearancePreferences.ClockSide(clockSize));
+        if (area.Width <= 0 || area.Height <= 0)
+        {
+            ClientSize = new Size(side, side);
+            return;
+        }
+        side = Math.Max(1, Math.Min(side, Math.Min(area.Width, area.Height) - ScaleToDpi(16)));
         ClientSize = new Size(side, side);
         Location = new Point(Math.Clamp(Left, area.Left, area.Right - side), Math.Clamp(Top, area.Top, area.Bottom - side));
     }

@@ -77,5 +77,6 @@ internal sealed record AppPalette(Color Surface, Color Field, Color Text, Color 
     }
 
     [DllImport("dwmapi.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int DwmSetWindowAttribute(nint window, int attribute, in int value, int size);
 }

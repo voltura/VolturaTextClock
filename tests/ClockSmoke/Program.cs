@@ -38,6 +38,7 @@ internal static class Smoke
         Directory.CreateDirectory(Output);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         foreach (var language in new[] { TextClockTheme.LANGUAGE.Swedish, TextClockTheme.LANGUAGE.English })
         {
             for (int minute = 0; minute < 24 * 60; minute++)
@@ -75,6 +76,7 @@ internal static class Smoke
         var program = assembly.GetType("VolturaTextClock.Program")!;
         string settingsFile = Path.Combine(Output, "settings.json");
         Configure(false);
+        Console.WriteLine("Checking clock window, menu and DPI changes");
         using (var form = new VolturaTextClockForm())
         {
             form.Show(); Application.DoEvents();
@@ -139,8 +141,9 @@ internal static class Smoke
             using var form = new VolturaTextClockForm();
             form.Show(); Application.DoEvents();
             var area = Screen.FromControl(form).WorkingArea;
-            int expected = Math.Min((int)Math.Round(side * form.DeviceDpi / 96f),
-                Math.Min(area.Width, area.Height) - (int)Math.Round(16 * form.DeviceDpi / 96f));
+            int expected = (int)Math.Round(side * form.DeviceDpi / 96f);
+            if (area.Width > 0 && area.Height > 0)
+                expected = Math.Max(1, Math.Min(expected, Math.Min(area.Width, area.Height) - (int)Math.Round(16 * form.DeviceDpi / 96f)));
             Check(form.ClientSize == new Size(expected, expected), $"{sizeName} preset stays square and fits its monitor");
             var picture = (PictureBox)typeof(VolturaTextClockForm).GetField("clockPicBox", Hidden)!.GetValue(form)!;
             if (themeName != "System" && !SystemInformation.HighContrast)
@@ -148,6 +151,7 @@ internal static class Smoke
             form.Close();
         }
         Configure(false);
+        Console.WriteLine("Checking Appearance preview, Save and reset");
         using (var settings = new SettingsForm())
         {
             settings.Show(); Application.DoEvents();
