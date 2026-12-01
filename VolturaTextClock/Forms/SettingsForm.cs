@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
+using VolturaTextClock.Forms.Controls;
 using VolturaTextClock.Library;
 using static VolturaTextClock.Program;
 
@@ -16,10 +17,13 @@ namespace VolturaTextClock
         private readonly UpdateService updater = new(System.Reflection.Assembly.GetEntryAssembly() == typeof(SettingsForm).Assembly
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Voltura", "TextClock")
             : Path.Combine(Path.GetDirectoryName(ConfigurationFile), "update-test-cache"));
-        private TextClockTheme theme;
+        private TextClockTheme theme, previewTheme;
+        private AppTheme appTheme = AppearancePreferences.Theme;
+        private ClockSize clockSize = AppearancePreferences.Size;
+        private AppPalette palette;
         private PictureBox preview;
         private CheckBox startWithWindows, startMinimized, alwaysOnTop, automaticUpdates, glow, flicker;
-        private ComboBox language, background;
+        private ComboBox language, background, themeChoice, sizeChoice;
         private Label backgroundPath;
         private Button activeFont, inactiveFont;
         private bool initializing = true;
@@ -32,36 +36,64 @@ namespace VolturaTextClock
             InitializeComponent();
             previewTimer.Tick += (_, _) => RenderPreview();
             VisibleChanged += (_, _) => UpdatePreviewAnimation();
+            preview.VisibleChanged += (_, _) => UpdatePreviewAnimation();
+            tabs.SelectedIndexChanged += (_, _) => UpdatePreviewAnimation();
+            preview.SizeChanged += (_, _) => RenderPreview();
             updater.Changed += UpdateUi;
             Shown += async (_, _) => { try { await updater.RestorePendingAsync(); } catch (OperationCanceledException) { } };
             FormClosed += async (_, _) => { updater.Changed -= UpdateUi; await updater.DisposeAsync(); };
             initializing = false;
+            ApplyPalette(AppPalette.Resolve(appTheme));
             UpdateUi();
-            RefreshPreview();
+            RefreshPreview(reloadBackground: true);
         }
 
-        private void RefreshPreview()
+        private void RefreshPreview(bool reloadBackground = false)
         {
-            if (initializing || preview.Width <= 0 || preview.Height <= 0) return;
-            previewBackground?.Dispose();
-            previewBackground = ClockAppearance.LoadBackground(theme);
+            if (initializing) return;
+            if (reloadBackground)
+            {
+                var replacement = ClockAppearance.LoadBackground(theme, !palette.Dark);
+                previewBackground?.Dispose();
+                previewBackground = replacement;
+            }
+            previewTheme = ClockAppearance.ForDisplay(theme, palette);
             RenderPreview();
             UpdatePreviewAnimation();
             activeFont.Text = $"{theme.ActiveFont}, {theme.ActiveFontSize:0} px" + (theme.ActiveBold ? ", " + UiText.Get("Bold") : "") + (theme.ActiveItalic ? ", " + UiText.Get("Italic") : "");
             inactiveFont.Text = $"{theme.InactiveFont}, {theme.InactiveFontSize:0} px" + (theme.InactiveBold ? ", " + UiText.Get("Bold") : "") + (theme.InactiveItalic ? ", " + UiText.Get("Italic") : "");
         }
 
-        private void UpdatePreviewAnimation() => previewTimer.Enabled = !IsDisposed && Visible && theme.Flicker;
+        private void UpdatePreviewAnimation() =>
+            previewTimer.Enabled = !Disposing && !IsDisposed && Visible && preview.Visible && tabs.SelectedIndex == 1 && theme.Flicker;
 
         private void RenderPreview()
         {
-            if (IsDisposed || preview.Width <= 0 || preview.Height <= 0) return;
+            if (IsDisposed || previewTheme == null || preview.Width <= 0 || preview.Height <= 0) return;
             var now = DateTime.Now;
-            int side = Math.Max(1, Math.Min(preview.ClientSize.Width, preview.ClientSize.Height));
-            var image = TextClock.Render(theme, new Size(side, side), now, previewBackground, TextClock.GetIntensity(theme, now));
+            int side = Math.Max(1, Math.Min(preview.ClientSize.Width, preview.ClientSize.Height) * AppearancePreferences.ClockSide(clockSize) / 640);
+            var image = TextClock.Render(previewTheme, new Size(side, side), now, previewBackground,
+                TextClock.GetIntensity(previewTheme, now), palette.Field);
             var previous = preview.Image;
             preview.Image = image;
             previous?.Dispose();
+        }
+
+        private void ResetAppearance()
+        {
+            initializing = true;
+            theme = new TextClockTheme { Language = theme.Language };
+            appTheme = AppTheme.System;
+            clockSize = ClockSize.Default;
+            themeChoice.SelectedItem = appTheme.ToString();
+            sizeChoice.SelectedItem = clockSize.ToString();
+            background.SelectedItem = theme.BackgroundTemplate;
+            backgroundPath.Text = PathName(theme.BackgroundImagePath);
+            glow.Checked = theme.Glow;
+            flicker.Checked = theme.Flicker;
+            initializing = false;
+            ApplyPalette(AppPalette.Resolve(appTheme));
+            RefreshPreview(reloadBackground: true);
         }
 
         protected override void Dispose(bool disposing)
@@ -77,29 +109,23 @@ namespace VolturaTextClock
 
         private void ChooseFont(bool active)
         {
-            using var dialog = new FontDialog
-            {
-                Font = new Font(active ? theme.ActiveFont : theme.InactiveFont, active ? theme.ActiveFontSize : theme.InactiveFontSize,
-                    ((active ? theme.ActiveBold : theme.InactiveBold) ? FontStyle.Bold : FontStyle.Regular) |
-                    ((active ? theme.ActiveItalic : theme.InactiveItalic) ? FontStyle.Italic : FontStyle.Regular), GraphicsUnit.Pixel),
-                MinSize = 6, MaxSize = 27, ShowEffects = false
-            };
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            float pixels = dialog.Font.SizeInPoints * 96 / 72;
-            if (active) { theme.ActiveFont = dialog.Font.Name; theme.ActiveFontSize = pixels; theme.ActiveBold = dialog.Font.Bold; theme.ActiveItalic = dialog.Font.Italic; }
-            else { theme.InactiveFont = dialog.Font.Name; theme.InactiveFontSize = pixels; theme.InactiveBold = dialog.Font.Bold; theme.InactiveItalic = dialog.Font.Italic; }
+            var choice = AppearancePickers.ChooseFont(this, palette, UiText.Get(active ? "ActiveFont" : "InactiveFont"),
+                active ? theme.ActiveFont : theme.InactiveFont, active ? theme.ActiveFontSize : theme.InactiveFontSize,
+                active ? theme.ActiveBold : theme.InactiveBold, active ? theme.ActiveItalic : theme.InactiveItalic);
+            if (choice is not { } font) return;
+            if (active) (theme.ActiveFont, theme.ActiveFontSize, theme.ActiveBold, theme.ActiveItalic) = font;
+            else (theme.InactiveFont, theme.InactiveFontSize, theme.InactiveBold, theme.InactiveItalic) = font;
             RefreshPreview();
         }
 
         private void ChooseColor(string kind)
         {
-            string current = kind == "Active" ? theme.ActiveColor : kind == "Inactive" ? theme.InactiveColor : theme.GlowColor;
-            using var dialog = new ColorDialog { Color = ColorTranslator.FromHtml(current), FullOpen = true };
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            string color = ColorTranslator.ToHtml(dialog.Color);
-            if (kind == "Active") theme.ActiveColor = color;
-            else if (kind == "Inactive") theme.InactiveColor = color;
-            else theme.GlowColor = color;
+            string current = kind == "Active" ? previewTheme.ActiveColor : kind == "Inactive" ? previewTheme.InactiveColor : previewTheme.GlowColor;
+            string color = AppearancePickers.ChooseColor(this, palette, UiText.Get(kind), ColorTranslator.FromHtml(current));
+            if (color == null) return;
+            if (kind == "Active") { theme.ActiveColor = color; theme.CustomActiveColor = true; }
+            else if (kind == "Inactive") { theme.InactiveColor = color; theme.CustomInactiveColor = true; }
+            else { theme.GlowColor = color; theme.CustomGlowColor = true; }
             RefreshPreview();
         }
 
@@ -111,13 +137,12 @@ namespace VolturaTextClock
             {
                 using var image = Image.FromFile(dialog.FileName);
                 theme.BackgroundImagePath = dialog.FileName;
-                background.SelectedItem = "Custom";
-                theme.BackgroundTemplate = "Custom";
                 backgroundPath.Text = Path.GetFileName(dialog.FileName);
-                RefreshPreview();
+                if (theme.BackgroundTemplate == "Custom") RefreshPreview(reloadBackground: true);
+                else background.SelectedItem = "Custom";
             }
             catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is OutOfMemoryException || ex is UnauthorizedAccessException)
-            { MessageBox.Show(this, UiText.Get("BadImage"), UiText.Get("Background"), MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            { AppearanceDialog.ShowMessage(this, palette, UiText.Get("BadImage"), UiText.Get("Background")); }
         }
 
         private void SaveSettings()
@@ -130,6 +155,7 @@ namespace VolturaTextClock
                     ["autoStart"] = startWithWindows.Checked, ["startMinimized"] = startMinimized.Checked,
                     ["alwaysOnTop"] = alwaysOnTop.Checked, ["automaticUpdateCheck"] = automaticUpdates.Checked,
                     ["interfaceLanguage"] = (string)interfaceLanguage.SelectedItem,
+                    ["appTheme"] = appTheme.ToString(), ["clockSize"] = clockSize.ToString(),
                     ["clockTheme"] = JsonConvert.SerializeObject(theme)
                 });
                 UiText.Language = (string)interfaceLanguage.SelectedItem;
@@ -139,7 +165,7 @@ namespace VolturaTextClock
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
                 Log.Error = error;
-                MessageBox.Show(this, UiText.Get("SaveFailed"), UiText.Get("Settings"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                AppearanceDialog.ShowMessage(this, palette, UiText.Get("SaveFailed"), UiText.Get("Settings"));
             }
         }
 

@@ -1,174 +1,350 @@
 using System;
-using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
+using VolturaTextClock.Forms.Controls;
 using VolturaTextClock.Library;
 using static VolturaTextClock.Program;
 
-namespace VolturaTextClock
+namespace VolturaTextClock;
+
+public partial class VolturaTextClockForm : Form
 {
-    public partial class VolturaTextClockForm : Form
+    private static readonly string[] Actions = { "Settings", "Pin", "Minimize", "Close", "Options" };
+    private TextClockTheme theme, displayTheme;
+    private AppTheme appTheme;
+    private ClockSize clockSize;
+    private AppPalette palette;
+    private Image clockBackground;
+    private readonly ClockButtonPanel buttonPanel = new() { Visible = false };
+    private readonly ClockActionButton[] actionButtons;
+    private readonly ToolTip actionHints = new() { OwnerDraw = true, InitialDelay = 500 };
+    private ClockActionButton MenuButton => actionButtons[^1];
+    private bool buttonsExpanded, mouseInside, keyboardMenu, showingDialog;
+
+    public VolturaTextClockForm()
     {
-        private TextClockTheme theme;
-        private Image clockBackground;
-        private readonly Forms.Controls.ClockButtonPanel buttonPanel = new();
-        private bool buttonsExpanded;
-        private Forms.Controls.ClockActionButton[] actionButtons;
-        private readonly ToolTip actionHints = new();
-
-        public VolturaTextClockForm()
+        InitializeComponent();
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        clockPicBox.MoveOtherWithMouse(this);
+        clockPicBox.Controls.Add(buttonPanel);
+        actionButtons = Actions.Select(key => new ClockActionButton(key)).ToArray();
+        buttonPanel.Controls.AddRange(actionButtons);
+        actionButtons[0].Click += (_, _) => ShowSettingsForm();
+        actionButtons[1].Click += (_, _) => TogglePin();
+        actionButtons[2].Click += (_, _) => WindowState = FormWindowState.Minimized;
+        actionButtons[3].Click += (_, _) => ConfirmClose();
+        MenuButton.Click += (_, _) => ToggleButtons();
+        actionHints.Popup += (_, e) => e.ToolTipSize += new Size(ScaleToDpi(12), ScaleToDpi(6));
+        actionHints.Draw += (_, e) =>
         {
-            InitializeComponent();
-            Text = "Voltura TextClock";
-            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            AutoSize = false;
-            ShowInTaskbar = true;
-            MinimizeBox = true;
-            clockPicBox.MinimumSize = Size.Empty;
-            clockPicBox.Dock = DockStyle.Fill;
-            clockPicBox.MoveOtherWithMouse(this);
-            clockPicBox.SendToBack();
-            buttonPanel.Parent = clockPicBox;
-            foreach (var button in new[] { settingsPicBox, pinPicBox, minimizePicBox, closePicBox, optionsPicBox })
+            using var background = new SolidBrush(palette.Field);
+            using var border = new Pen(palette.Border);
+            e.Graphics.FillRectangle(background, e.Bounds);
+            e.Graphics.DrawRectangle(border, new Rectangle(e.Bounds.X, e.Bounds.Y, e.Bounds.Width - 1, e.Bounds.Height - 1));
+            TextRenderer.DrawText(e.Graphics, e.ToolTipText, e.Font, e.Bounds, palette.Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        };
+        foreach (var control in new Control[] { clockPicBox, buttonPanel }.Concat(actionButtons))
+        {
+            control.MouseEnter += (_, _) => SetPointerPresence(true);
+            control.MouseMove += (_, _) =>
             {
-                button.Visible = false;
-            }
-            actionButtons = new[] { "Settings", "Pin", "Minimize", "Close", "Options" }
-                .Select(key => new Forms.Controls.ClockActionButton(key)).ToArray();
-            foreach (var button in actionButtons) { buttonPanel.Controls.Add(button); actionHints.SetToolTip(button, button.AccessibleName); }
-            actionButtons[0].Click += SettingsPicBox_Click;
-            actionButtons[1].Click += PinPicBox_Click;
-            actionButtons[2].Click += MinimizePicBox_Click;
-            actionButtons[3].Click += ClosePicBox_Click;
-            actionButtons[4].Click += OptionsPicBox_Click;
-            clockPicBox.SizeChanged += (_, _) => LayoutButtons();
-            LayoutButtons();
-            DpiChanged += (_, _) => { if (IsHandleCreated) BeginInvoke(new Action(() => { LayoutButtons(); RenderClock(); })); };
-            Resize += (_, _) => { if (theme != null) RenderClock(); };
-            VisibleChanged += (_, _) => { if (theme != null) RenderClock(); };
-            FormClosed += (_, _) => { clockTimer.Stop(); clockBackground?.Dispose(); clockPicBox.Image?.Dispose(); actionHints.Dispose(); };
-            if (AppConfig.GetValue("startMinimized", false)) WindowState = FormWindowState.Minimized;
+                if (!PointerIsInside()) return;
+                keyboardMenu = false;
+                SetPointerPresence(true);
+            };
+            control.MouseLeave += (_, _) => SetPointerPresence(PointerIsInside());
         }
-
-        private void ApplySettings()
+        clockPicBox.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) SetPointerPresence(true); };
+        clockPicBox.SizeChanged += (_, _) => LayoutButtons();
+        Resize += (_, _) =>
         {
-            theme = ClockAppearance.LoadTheme();
-            clockBackground?.Dispose();
-            clockBackground = ClockAppearance.LoadBackground(theme);
-            TopMost = AppConfig.GetValue("alwaysOnTop", false);
-            for (int index = 0; index < actionButtons.Length; index++)
-            {
-                actionButtons[index].AccessibleName = UiText.Get(new[] { "Settings", "Pin", "Minimize", "Close", "Options" }[index]);
-                actionHints.SetToolTip(actionButtons[index], actionButtons[index].AccessibleName);
-            }
-            pinPicBox.Image = TopMost ? Properties.Resources.unpin : Properties.Resources.pin;
+            if (WindowState == FormWindowState.Minimized) DismissMenu();
             RenderClock();
-        }
-
-        private void RenderClock()
+        };
+        VisibleChanged += (_, _) => RenderClock();
+        DpiChanged += (_, _) => BeginInvoke(new Action(() =>
         {
-            if (IsDisposed || theme == null || !Visible || WindowState == FormWindowState.Minimized || clockPicBox.Width <= 0 || clockPicBox.Height <= 0)
-            { clockTimer.Stop(); return; }
-            var now = DateTime.Now;
-            float brightness = TextClock.GetIntensity(theme, now);
-            var image = TextClock.Render(theme, clockPicBox.ClientSize, now, clockBackground, brightness);
-            var previous = clockPicBox.Image;
-            clockPicBox.Image = image;
-            previous?.Dispose();
-            clockTimer.Interval = theme.Flicker ? 125 : 60000 - now.Second * 1000 - now.Millisecond;
-            clockTimer.Start();
-        }
-
-        private void VolturaTextClockForm_Load(object sender, EventArgs e)
-        {
-            string[] coordinates = AppConfig.GetValue("mainFormLocation", "40,40").Split(',');
-            if (coordinates.Length == 2 && int.TryParse(coordinates[0], out int x) && int.TryParse(coordinates[1], out int y))
-            {
-                var proposed = new Rectangle(x, y, Width, Height);
-                if (Array.Exists(Screen.AllScreens, screen => screen.WorkingArea.IntersectsWith(proposed))) Location = proposed.Location;
-            }
-            ApplySettings();
-        }
-
-        protected override async void OnShown(EventArgs e)
-        {
-            base.OnShown(e);
-            if (!AppConfig.GetValue("automaticUpdateCheck", false)) return;
-            try
-            {
-                var version = await UpdateChecker.GetNewerVersionAsync(typeof(VolturaTextClockForm).Assembly.GetName().Version);
-                if (version != null && !IsDisposed && MessageBox.Show(this, UiText.Get("UpdatePrompt"), "Voltura TextClock", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
-                    ShowSettingsForm();
-            }
-            catch (Exception ex) { Log.Error = ex; }
-        }
-
-        private void ShowSettingsForm()
+            if (IsDisposed || WindowState != FormWindowState.Normal) return;
+            ApplyClockSize();
+            LayoutButtons();
+            RenderClock();
+        }));
+        FormClosed += (_, _) =>
         {
             clockTimer.Stop();
-            using var settings = new SettingsForm();
-            bool pinned = TopMost;
-            TopMost = false;
-            settings.ShowDialog(this);
-            TopMost = pinned;
-            ApplySettings();
-        }
+            clockBackground?.Dispose();
+            clockPicBox.Image?.Dispose();
+            actionHints.Dispose();
+        };
+        if (AppConfig.GetValue("startMinimized", false)) WindowState = FormWindowState.Minimized;
+    }
 
-        private void ToggleButtons()
+    private int ScaleToDpi(int value) => (int)Math.Round(value * DeviceDpi / 96f);
+
+    private void ApplyClockSize()
+    {
+        var area = Screen.FromControl(this).WorkingArea;
+        int side = Math.Max(1, Math.Min(ScaleToDpi(AppearancePreferences.ClockSide(clockSize)),
+            Math.Min(area.Width, area.Height) - ScaleToDpi(16)));
+        ClientSize = new Size(side, side);
+        Location = new Point(Math.Clamp(Left, area.Left, area.Right - side), Math.Clamp(Top, area.Top, area.Bottom - side));
+    }
+
+    private void ApplySettings()
+    {
+        theme = ClockAppearance.LoadTheme();
+        appTheme = AppearancePreferences.Theme;
+        clockSize = AppearancePreferences.Size;
+        TopMost = AppConfig.GetValue("alwaysOnTop", true);
+        ApplyClockSize();
+        ApplyPalette(AppPalette.Resolve(appTheme));
+        UpdateActionHints();
+        LayoutButtons();
+    }
+
+    private void ApplyPalette(AppPalette updated)
+    {
+        palette = updated;
+        displayTheme = ClockAppearance.ForDisplay(theme, palette);
+        var replacement = ClockAppearance.LoadBackground(theme, !palette.Dark);
+        clockBackground?.Dispose();
+        clockBackground = replacement;
+        buttonPanel.Palette = palette;
+        foreach (var button in actionButtons) button.Palette = palette;
+        buttonPanel.Invalidate(true);
+        RenderClock();
+    }
+
+    private void RenderClock()
+    {
+        if (IsDisposed || displayTheme == null || !Visible || WindowState == FormWindowState.Minimized ||
+            clockPicBox.Width <= 0 || clockPicBox.Height <= 0)
         {
-            buttonsExpanded = !buttonsExpanded;
+            clockTimer.Stop();
+            return;
+        }
+        var now = DateTime.Now;
+        var image = TextClock.Render(displayTheme, clockPicBox.ClientSize, now, clockBackground,
+            TextClock.GetIntensity(displayTheme, now), palette.Field);
+        var previous = clockPicBox.Image;
+        clockPicBox.Image = image;
+        previous?.Dispose();
+        clockTimer.Interval = theme.Flicker ? 125 : 60000 - now.Second * 1000 - now.Millisecond;
+        clockTimer.Start();
+    }
+
+    private void VolturaTextClockForm_Load(object sender, EventArgs e)
+    {
+        string[] coordinates = AppConfig.GetValue("mainFormLocation", "40,40").Split(',');
+        if (coordinates.Length == 2 && int.TryParse(coordinates[0], out int x) && int.TryParse(coordinates[1], out int y) &&
+            Screen.AllScreens.Any(screen => screen.WorkingArea.Contains(x, y)))
+            Location = new Point(x, y);
+        ApplySettings();
+    }
+
+    protected override async void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        if (!AppConfig.GetValue("automaticUpdateCheck", false)) return;
+        try
+        {
+            var version = await UpdateChecker.GetNewerVersionAsync(typeof(VolturaTextClockForm).Assembly.GetName().Version);
+            if (version != null && !IsDisposed && !showingDialog &&
+                ShowConfirmation("UpdatePrompt", "Voltura TextClock") == DialogResult.Yes)
+                ShowSettingsForm();
+        }
+        catch (Exception ex) { Log.Error = ex; }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        if (palette != null && m.Msg is 0x0015 or 0x001A or 0x031A)
+        {
+            var updated = AppPalette.Resolve(appTheme);
+            if (updated != palette) ApplyPalette(updated);
+        }
+    }
+
+    private void ShowSettingsForm()
+    {
+        DismissMenu();
+        clockTimer.Stop();
+        using var settings = new SettingsForm();
+        showingDialog = true;
+        bool pinned = TopMost;
+        TopMost = false;
+        try { settings.ShowDialog(this); }
+        finally
+        {
+            showingDialog = false;
+            TopMost = pinned;
+            if (!IsDisposed && !Disposing)
+            {
+                if (settings.DialogResult == DialogResult.OK) ApplySettings();
+                else RenderClock();
+                SetPointerPresence(PointerIsInside());
+            }
+        }
+    }
+
+    private DialogResult ShowConfirmation(string question, string caption)
+    {
+        DismissMenu();
+        showingDialog = true;
+        try { return AppearanceDialog.ShowMessage(this, palette, UiText.Get(question), caption, confirm: true); }
+        finally
+        {
+            showingDialog = false;
+            SetPointerPresence(PointerIsInside());
+        }
+    }
+
+    private bool PointerIsInside() => clockPicBox.ClientRectangle.Contains(clockPicBox.PointToClient(Cursor.Position));
+
+    private void SetPointerPresence(bool inside)
+    {
+        if (showingDialog || WindowState != FormWindowState.Normal) return;
+        if (inside)
+        {
+            if (mouseInside) return;
+            mouseInside = true;
             LayoutButtons();
         }
+        else if (mouseInside)
+        {
+            mouseInside = false;
+            if (!keyboardMenu) DismissMenu();
+        }
+    }
 
-        private void LayoutButtons()
+    private void DismissMenu()
+    {
+        mouseInside = false;
+        keyboardMenu = false;
+        buttonsExpanded = false;
+        LayoutButtons();
+    }
+
+    protected override void OnDeactivate(EventArgs e)
+    {
+        base.OnDeactivate(e);
+        DismissMenu();
+    }
+
+    protected override bool ProcessDialogKey(Keys keyData)
+    {
+        if (keyData is Keys.Tab or (Keys.Shift | Keys.Tab))
         {
-            int padding = Math.Max(3, (int)Math.Round(5 * DeviceDpi / 96f));
-            int gap = Math.Max(2, (int)Math.Round(4 * DeviceDpi / 96f));
-            int size = Math.Max(16, (int)Math.Round(36 * DeviceDpi / 96f));
-            var buttons = actionButtons;
-            if (buttons == null) return;
-            int count = buttonsExpanded ? buttons.Length : 1;
-            size = Math.Min(size, Math.Max(1, (clockPicBox.Width - 2 * padding - (count - 1) * gap) / count));
-            buttonPanel.Size = new Size(2 * padding + count * size + (count - 1) * gap, size + 2 * padding);
-            buttonPanel.Location = new Point(clockPicBox.Width - buttonPanel.Width, clockPicBox.Height - buttonPanel.Height);
-            int left = padding;
-            foreach (var button in buttons)
-            {
-                button.Visible = buttonsExpanded || button == actionButtons[4];
-                if (!buttonsExpanded && button != actionButtons[4]) continue;
-                button.SetBounds(left, padding, size, size);
-                left += size + gap;
-            }
-            buttonPanel.BringToFront();
-            buttonPanel.Invalidate();
+            keyboardMenu = true;
+            LayoutButtons();
+            var order = buttonsExpanded ? new[] { MenuButton }.Concat(actionButtons.Take(4)).ToArray() : new[] { MenuButton };
+            int current = Array.FindIndex(order, button => button.Focused);
+            int next = keyData == Keys.Tab ? (current + 1) % order.Length : (current <= 0 ? order.Length - 1 : current - 1);
+            order[next].Focus();
+            return true;
         }
-        private void ClockTimer_Tick(object sender, EventArgs e)
+        if (keyData == Keys.Escape && buttonPanel.Visible)
         {
-            RenderClock();
+            DismissMenu();
+            SetPointerPresence(PointerIsInside());
+            return true;
         }
-        private void OptionsPicBox_Click(object sender, EventArgs e) => ToggleButtons();
-        private void SettingsPicBox_Click(object sender, EventArgs e) => ShowSettingsForm();
-        private void PictureBox_MouseLeaveOrEnter(object sender, EventArgs e) => ImageOverlay.SwitchImage((PictureBox)sender);
-        private void PinPicBox_Click(object sender, EventArgs e)
+        return base.ProcessDialogKey(keyData);
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == Keys.F10)
         {
-            TopMost = !TopMost;
-            pinPicBox.Image = TopMost ? Properties.Resources.unpin : Properties.Resources.pin;
-            AppConfig.AddOrUpdateAppSetting("alwaysOnTop", TopMost);
-            ToggleButtons();
+            keyboardMenu = true;
+            buttonsExpanded = true;
+            LayoutButtons();
+            actionButtons[0].Focus();
+            return true;
         }
-        private void MinimizePicBox_Click(object sender, EventArgs e) { ToggleButtons(); WindowState = FormWindowState.Minimized; }
-        private void ClosePicBox_Click(object sender, EventArgs e)
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private void ToggleButtons()
+    {
+        buttonsExpanded = !buttonsExpanded;
+        LayoutButtons();
+    }
+
+    private void LayoutButtons()
+    {
+        if (actionButtons == null) return;
+        bool visible = (mouseInside || keyboardMenu) && WindowState == FormWindowState.Normal && !showingDialog;
+        if (!visible && buttonPanel.Visible)
         {
-            if (MessageBox.Show(this, UiText.Get("CloseQuestion"), UiText.Get("Close"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) Close();
+            foreach (var button in actionButtons) actionHints.Hide(button);
+            ActiveControl = null;
         }
-        private void VolturaTextClockForm_FormClosing(object sender, FormClosingEventArgs e)
+        buttonPanel.Visible = visible;
+        if (!visible) return;
+
+        int inset = ScaleToDpi(9);
+        int padding = ScaleToDpi(4);
+        int gap = ScaleToDpi(3);
+        int count = buttonsExpanded ? actionButtons.Length : 1;
+        int size = Math.Min(ScaleToDpi(32), Math.Max(1, (clockPicBox.Width - 2 * (inset + padding) - (count - 1) * gap) / count));
+        int width = 2 * padding + count * size + (count - 1) * gap;
+        int height = size + 2 * padding;
+        buttonPanel.SetBounds(clockPicBox.Width - width - inset, clockPicBox.Height - height - inset, width, height);
+        int left = padding;
+        foreach (var button in actionButtons)
         {
-            var position = WindowState == FormWindowState.Normal ? Location : RestoreBounds.Location;
-            AppConfig.AddOrUpdateAppSetting("mainFormLocation", $"{position.X},{position.Y}");
+            button.Visible = buttonsExpanded || button == MenuButton;
+            if (!button.Visible) continue;
+            button.SetBounds(left, padding, size, size);
+            left += size + gap;
         }
-        protected override CreateParams CreateParams
+        bool changed = MenuButton.Selected != buttonsExpanded;
+        MenuButton.Selected = buttonsExpanded;
+        if (changed) UpdateActionHints();
+        buttonPanel.Invalidate(true);
+    }
+
+    private void UpdateActionHints()
+    {
+        actionButtons[1].Selected = TopMost;
+        for (int index = 0; index < actionButtons.Length; index++)
         {
-            get { var parameters = base.CreateParams; parameters.ClassStyle |= 0x20000; return parameters; }
+            string key = Actions[index];
+            if (key == "Pin" && TopMost) key = "Unpin";
+            if (key == "Options" && buttonsExpanded) key = "HideOptions";
+            var button = actionButtons[index];
+            button.AccessibleName = UiText.Get(key);
+            actionHints.SetToolTip(button, button.AccessibleName);
         }
+    }
+
+    private void ClockTimer_Tick(object sender, EventArgs e) => RenderClock();
+
+    private void TogglePin()
+    {
+        TopMost = !TopMost;
+        AppConfig.AddOrUpdateAppSetting("alwaysOnTop", TopMost);
+        UpdateActionHints();
+        if (buttonsExpanded) ToggleButtons();
+        if (keyboardMenu) MenuButton.Focus();
+    }
+
+    private void ConfirmClose()
+    {
+        if (ShowConfirmation("CloseQuestion", UiText.Get("Close")) == DialogResult.Yes) Close();
+    }
+
+    private void VolturaTextClockForm_FormClosing(object sender, FormClosingEventArgs e)
+    {
+        var position = WindowState == FormWindowState.Normal ? Location : RestoreBounds.Location;
+        AppConfig.AddOrUpdateAppSetting("mainFormLocation", $"{position.X},{position.Y}");
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get { var parameters = base.CreateParams; parameters.ClassStyle |= 0x20000; return parameters; }
     }
 }

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -8,13 +9,19 @@ internal sealed class ClockActionButton : Button
 {
     private readonly string action;
     private bool hover;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal AppPalette Palette { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool Selected { get; set; }
+
     internal ClockActionButton(string action)
     {
         this.action = action;
         AccessibleName = UiText.Get(action);
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
-        BackColor = Color.FromArgb(23, 28, 35);
+        SetStyle(ControlStyles.SupportsTransparentBackColor, true);
+        BackColor = Color.Transparent;
         Cursor = Cursors.Hand;
         TabStop = true;
         MouseEnter += (_, _) => { hover = true; Invalidate(); };
@@ -22,10 +29,23 @@ internal sealed class ClockActionButton : Button
     }
     protected override void OnPaint(PaintEventArgs e)
     {
-        e.Graphics.Clear(hover || Focused ? Color.FromArgb(53, 61, 72) : BackColor);
+        if (Palette == null) return;
+        bool focus = Focused && ShowFocusCues;
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         e.Graphics.ScaleTransform(Width / 36f, Height / 36f);
-        using var pen = new Pen(hover || Focused ? Color.FromArgb(255, 225, 166) : Color.FromArgb(221, 225, 230), 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        using var shape = new GraphicsPath();
+        shape.AddRoundedRectangle(new RectangleF(1.5f, 1.5f, 33, 33), new SizeF(6, 6));
+        if (hover || focus || Selected)
+        {
+            using var fill = new SolidBrush(Palette.Highlight);
+            e.Graphics.FillPath(fill, shape);
+        }
+        using var pen = new Pen(action == "Options" || hover || focus || Selected ? Palette.Accent : Palette.Text, 1.7f)
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round,
+            LineJoin = LineJoin.Round
+        };
         var g = e.Graphics;
         switch (action)
         {
@@ -41,6 +61,10 @@ internal sealed class ClockActionButton : Button
                 for (int x = 12; x <= 24; x += 6) g.DrawLine(pen, x, 10, x, 26);
                 g.DrawLine(pen, 9, 15, 15, 15); g.DrawLine(pen, 15, 22, 21, 22); g.DrawLine(pen, 21, 14, 27, 14); break;
         }
-        if (Focused) { using var focus = new Pen(Color.FromArgb(255, 225, 166), 1); g.DrawRectangle(focus, 2, 2, 31, 31); }
+        if (focus)
+        {
+            using var outline = new Pen(Palette.Accent, 1);
+            g.DrawPath(outline, shape);
+        }
     }
 }

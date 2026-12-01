@@ -28,6 +28,11 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright (c) 2020-2026 Voltura AB"
 VIAddVersionKey /LANG=1033 "Comments" "https://textclock.voltura.se/ | Joakim Skoglund"
 !define MUI_ICON "..\assets\branding\setup.ico"
 !define MUI_UNICON "..\VolturaTextClock\VolturaTextClock.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "..\assets\branding\setup-sidebar.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "..\assets\branding\setup-header.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "..\assets\branding\setup-header.bmp"
 !define MUI_ABORTWARNING
 !define MUI_LANGDLL_ALLLANGUAGES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\VolturaTextClock.exe"

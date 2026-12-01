@@ -2,7 +2,7 @@
 
 Run scripts/verify.ps1 for a warning-free Release build, the original clock smoke harness, isolated reliability checks, and a dependency vulnerability query. The query reports known vulnerabilities from configured package sources; it is not a security audit.
 
-ClockSmoke covers all 1,440 minutes in Swedish and English, known five-minute and rollover phrases, system-language fallback, four render sizes, synthetic DPI changes, minimizing/restoring, background loading without source-file locks, settings persistence, and version comparison. Its settings file is isolated and startup integration is disabled for test entry assemblies.
+ClockSmoke covers all 1,440 minutes in Swedish and English, known five-minute and rollover phrases, system-language fallback, four render sizes, synthetic DPI changes, minimizing/restoring, menu hover and collapse, theme and size persistence, appearance reset, background loading without source-file locks, and version comparison. Its settings file is isolated and startup integration is disabled for test entry assemblies.
 
 Reliability exercises old-settings migration, unknown-key retention, malformed-file recovery, invalid types, atomic-write cleanup, independent UI translations, signed manifests, wrong signatures/assets, oversized installers, check-versus-download separation, altered cached installers, retry, older releases, unexpected origins, cancellation, and network interruption. Simulated installers are never executed.
 

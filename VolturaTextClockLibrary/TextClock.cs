@@ -10,12 +10,15 @@ namespace VolturaTextClock.Library
         public static float GetIntensity(TextClockTheme theme, DateTime time) =>
             theme.Flicker ? .88f + .12f * (float)Math.Sin(time.TimeOfDay.TotalSeconds * 4) : 1;
 
-        public static Bitmap Render(TextClockTheme theme, Size size, DateTime time, Image background = null, float intensity = 1)
+        public static Bitmap Render(TextClockTheme theme, Size size, DateTime time, Image background = null, float intensity = 1) =>
+            Render(theme, size, time, background, intensity, Color.FromArgb(20, 24, 29));
+
+        public static Bitmap Render(TextClockTheme theme, Size size, DateTime time, Image background, float intensity, Color canvasColor)
         {
             if (size.Width <= 0 || size.Height <= 0) throw new ArgumentOutOfRangeException(nameof(size));
             var image = new Bitmap(size.Width, size.Height);
             using var graphics = Graphics.FromImage(image);
-            graphics.Clear(Color.FromArgb(20, 24, 29));
+            graphics.Clear(canvasColor);
             if (background != null) graphics.DrawImage(background, new Rectangle(Point.Empty, size));
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
