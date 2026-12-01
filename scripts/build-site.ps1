@@ -1,8 +1,11 @@
 #Requires -Version 7.0
+param([ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-[xml]$metadata = Get-Content (Join-Path $root 'Directory.Build.props')
-$version = [string]$metadata.Project.PropertyGroup.Version
+if (!$Version) {
+    [xml]$metadata = Get-Content (Join-Path $root 'Directory.Build.props')
+    $Version = [string]$metadata.Project.PropertyGroup.Version
+}
 $output = Join-Path $root 'artifacts/site'
 New-Item -ItemType Directory -Path $output -Force | Out-Null
 Copy-Item -Path "$root/site/*" -Destination $output -Recurse -Force

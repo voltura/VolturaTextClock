@@ -216,8 +216,8 @@ public partial class VolturaTextClockForm : Form
 
     private DialogResult ShowConfirmation(string question, string caption)
     {
-        DismissMenu();
         showingDialog = true;
+        DismissMenu();
         try { return AppearanceDialog.ShowMessage(this, appTheme, UiText.Get(question), caption, confirm: true); }
         finally
         {
@@ -303,13 +303,16 @@ public partial class VolturaTextClockForm : Form
     {
         if (closing || Disposing || IsDisposed || actionButtons == null) return;
         bool visible = (mouseInside || keyboardMenu) && WindowState == FormWindowState.Normal && !showingDialog;
-        if (!visible && buttonPanel.Visible)
+        if (!visible)
         {
-            foreach (var button in actionButtons) actionHints.Hide(button);
-            ActiveControl = null;
+            if (buttonPanel.Visible)
+            {
+                foreach (var button in actionButtons) actionHints.Hide(button);
+                ActiveControl = null;
+                buttonPanel.Hide();
+            }
+            return;
         }
-        buttonPanel.Visible = visible;
-        if (!visible) return;
 
         int inset = ScaleToDpi(9);
         int padding = ScaleToDpi(4);
@@ -323,14 +326,18 @@ public partial class VolturaTextClockForm : Form
         foreach (var button in actionButtons)
         {
             button.KeyboardMenu = keyboardMenu;
-            button.Visible = buttonsExpanded || button == MenuButton;
-            if (!button.Visible) continue;
-            button.SetBounds(left, padding, size, size);
-            left += size + gap;
+            bool showButton = buttonsExpanded || button == MenuButton;
+            if (showButton)
+            {
+                button.SetBounds(left, padding, size, size);
+                left += size + gap;
+            }
+            button.Visible = showButton;
         }
         bool changed = MenuButton.Selected != buttonsExpanded;
         MenuButton.Selected = buttonsExpanded;
         if (changed) UpdateActionHints();
+        buttonPanel.Show();
         buttonPanel.Invalidate(true);
     }
 

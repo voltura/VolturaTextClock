@@ -21,7 +21,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - run: ./scripts/build-site.ps1
+      - name: Build links to the latest published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $releaseTag = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq '.tagName'
+          if ($LASTEXITCODE -or $releaseTag -cnotmatch '^v\d+\.\d+\.\d+$') { throw 'No stable download release was found.' }
+          ./scripts/build-site.ps1 -Version $releaseTag.Substring(1)
         shell: pwsh
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

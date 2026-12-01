@@ -22,8 +22,8 @@ internal sealed class ClockActionButton : Button
         AccessibleName = UiText.Get(action);
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
-        SetStyle(ControlStyles.SupportsTransparentBackColor, true);
-        BackColor = Color.Transparent;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque, true);
         Cursor = Cursors.Hand;
         TabStop = true;
         MouseEnter += (_, _) => { hover = true; Invalidate(); };
@@ -33,6 +33,7 @@ internal sealed class ClockActionButton : Button
     }
     protected override void OnPaint(PaintEventArgs e)
     {
+        e.Graphics.Clear(Palette?.Surface ?? BackColor);
         if (Palette == null) return;
         bool focus = Focused && (KeyboardMenu || ShowFocusCues);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
