@@ -53,8 +53,22 @@ internal sealed class AppearanceDialog : Form
 
     internal DialogResult ShowOn(Form owner)
     {
+        TopMost = owner?.TopMost == true;
         ResumeLayout(true);
         return ShowDialog(owner);
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        if (Owner is Form owner)
+        {
+            var area = Screen.FromControl(owner).WorkingArea;
+            Location = new Point(
+                Math.Clamp(owner.Left + (owner.Width - Width) / 2, area.Left, area.Left + Math.Max(0, area.Width - Width)),
+                Math.Clamp(owner.Top + (owner.Height - Height) / 2, area.Top, area.Top + Math.Max(0, area.Height - Height)));
+        }
+        Activate();
+        base.OnShown(e);
     }
 
     private Button AddButton(string key, DialogResult result)

@@ -56,4 +56,6 @@ try {
     if ($LASTEXITCODE) { throw 'Published but could not fetch the release tag.' }
     if ((git rev-parse "v$version^{commit}") -ne $revision) { throw 'Published tag does not match source.' }
     Write-Host "Published Voltura TextClock $version from $revision"
+    gh workflow run pages.yml --repo $repository --ref master
+    if ($LASTEXITCODE) { throw 'Release was published, but the Pages refresh could not be started.' }
 } finally { Pop-Location }

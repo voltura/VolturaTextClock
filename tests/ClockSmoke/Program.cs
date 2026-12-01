@@ -87,6 +87,51 @@ internal static class Smoke
             Check(buttonPanel.Visible && buttonPanel.Controls.Cast<Control>().Count(button => button.Visible) == 1, "hover reveals the menu button");
             typeof(VolturaTextClockForm).GetMethod("ToggleButtons", Hidden)!.Invoke(form, null);
             Check(buttonPanel.Controls.Cast<Control>().All(button => button.Visible), "expanding the menu shows the clock controls");
+
+            foreach (Control button in buttonPanel.Controls)
+            {
+                using var buffer = new Bitmap(button.Width, button.Height);
+                using var graphics = Graphics.FromImage(buffer);
+                graphics.Clear(Color.Fuchsia);
+                using var paint = new PaintEventArgs(graphics, button.ClientRectangle);
+                button.GetType().GetMethod("OnPaint", Hidden)!.Invoke(button, new object[] { paint });
+                for (int y = 0; y < buffer.Height; y++)
+                    for (int x = 0; x < buffer.Width; x++)
+                        Check(buffer.GetPixel(x, y).ToArgb() != Color.Fuchsia.ToArgb(),
+                            "menu button paint clears pixels from the previous frame");
+            }
+
+            var previousPosition = form.Location;
+            var workArea = Screen.FromControl(form).WorkingArea;
+            form.Location = new Point(workArea.Right - form.Width, workArea.Bottom - form.Height);
+            form.TopMost = true;
+            bool confirmShown = false;
+            using (var modalCheck = new System.Windows.Forms.Timer { Interval = 20 })
+            {
+                var deadline = System.Diagnostics.Stopwatch.StartNew();
+                modalCheck.Tick += (_, _) =>
+                {
+                    var dialog = form.OwnedForms.SingleOrDefault(window => window.Visible && window.Modal);
+                    if (dialog == null)
+                    {
+                        Check(deadline.ElapsedMilliseconds < 3000, "the close confirmation appears as an owned dialog");
+                        return;
+                    }
+                    modalCheck.Stop();
+                    try
+                    {
+                        Check(dialog.TopMost, "close confirmation shares the pinned clock's stacking level");
+                        Check(workArea.Contains(dialog.Bounds), "close confirmation fits the owner monitor");
+                        confirmShown = true;
+                    }
+                    finally { dialog.CancelButton!.PerformClick(); }
+                };
+                modalCheck.Start();
+                ((Button)buttonPanel.Controls[3]).PerformClick();
+            }
+            Check(confirmShown && form.Visible && form.TopMost, "declining close keeps the clock visible and pinned");
+            form.TopMost = false;
+            form.Location = previousPosition;
             pointer.Invoke(form, new object[] { false });
             Check(!buttonPanel.Visible, "leaving the clock hides the expanded menu");
             pointer.Invoke(form, new object[] { true });
