@@ -18,7 +18,12 @@ namespace VolturaTextClock.Library
         public string ActiveColor { get; set; } = "#FFFFF9";
         public string InactiveColor { get; set; } = "#61666C";
         public string GlowColor { get; set; } = "#FFFFFF";
+        public bool CustomActiveColor { get; set; }
+        public bool CustomInactiveColor { get; set; }
+        public bool CustomGlowColor { get; set; }
         public bool Glow { get; set; } = true;
         public bool Flicker { get; set; }
+
+        public TextClockTheme Copy() => (TextClockTheme)MemberwiseClone();
     }
 }

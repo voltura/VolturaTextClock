@@ -61,8 +61,45 @@ function Write-Ico([string]$path, [bool]$setup) {
     foreach ($frame in $frames) { $writer.Write([byte[]]$frame.Bytes) }
     $writer.Dispose(); $stream.Dispose()
 }
+
+function Write-SetupArtwork {
+    $icon = Render-Icon 256
+    $sidebar = [Drawing.Bitmap]::new(328, 628, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    $header = [Drawing.Bitmap]::new(300, 114, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    $sideGraphics = [Drawing.Graphics]::FromImage($sidebar)
+    $headerGraphics = [Drawing.Graphics]::FromImage($header)
+    $gradient = [Drawing.Drawing2D.LinearGradientBrush]::new(
+        [Drawing.Point]::new(0, 0), [Drawing.Point]::new(328, 628),
+        [Drawing.Color]::FromArgb(55, 53, 49), [Drawing.Color]::FromArgb(17, 18, 19))
+    $line = [Drawing.Pen]::new([Drawing.Color]::FromArgb(64, 255, 218, 157), 2)
+    $faint = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(24, 255, 218, 157))
+    $accent = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(255, 218, 157))
+    try {
+        $sideGraphics.FillRectangle($gradient, 0, 0, $sidebar.Width, $sidebar.Height)
+        $sideGraphics.SmoothingMode = 'AntiAlias'
+        $sideGraphics.InterpolationMode = 'HighQualityBicubic'
+        for ($y = 34; $y -lt 610; $y += 26) {
+            for ($x = 21; $x -lt 312; $x += 26) { $sideGraphics.FillEllipse($faint, $x, $y, 3, 3) }
+        }
+        $sideGraphics.DrawLine($line, 44, 153, 284, 153)
+        $sideGraphics.DrawLine($line, 44, 475, 284, 475)
+        $sideGraphics.DrawImage($icon, [Drawing.Rectangle]::new(52, 202, 224, 224))
+        $sideGraphics.FillEllipse($accent, 160, 502, 8, 8)
+        $headerGraphics.Clear([Drawing.Color]::White)
+        $headerGraphics.InterpolationMode = 'HighQualityBicubic'
+        $headerGraphics.DrawImage($icon, [Drawing.Rectangle]::new(194, 11, 92, 92))
+        $sidebar.Save((Join-Path $brand 'setup-sidebar.bmp'), [Drawing.Imaging.ImageFormat]::Bmp)
+        $header.Save((Join-Path $brand 'setup-header.bmp'), [Drawing.Imaging.ImageFormat]::Bmp)
+    } finally {
+        $sideGraphics.Dispose(); $headerGraphics.Dispose(); $gradient.Dispose()
+        $line.Dispose(); $faint.Dispose(); $accent.Dispose()
+        $sidebar.Dispose(); $header.Dispose(); $icon.Dispose()
+    }
+}
+
 Write-Ico (Join-Path $root 'VolturaTextClock/VolturaTextClock.ico') $false
 Write-Ico (Join-Path $brand 'setup.ico') $true
+Write-SetupArtwork
 $image = Render-Icon 512
 $image.Save((Join-Path $brand 'textclock.png'),[Drawing.Imaging.ImageFormat]::Png); $image.Dispose()
 Copy-Item -LiteralPath (Join-Path $root 'VolturaTextClock/VolturaTextClock.ico') -Destination (Join-Path $root 'site/assets/favicon.ico')

@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using VolturaTextClock.Forms.Controls;
 using VolturaTextClock.Library;
 using static VolturaTextClock.Program;
 
@@ -11,7 +12,7 @@ public partial class SettingsForm
     private ComboBox interfaceLanguage;
     private Label updateStatus;
     private Button checkUpdate, downloadUpdate, installUpdate, cancelUpdate;
-    private TabControl tabs;
+    private SettingsTabs tabs;
 
     private void InitializeComponent()
     {
@@ -25,11 +26,11 @@ public partial class SettingsForm
         MinimumSize = new Size(640, 440);
         MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
-        BackColor = Color.FromArgb(248, 248, 245);
         var shell = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(16) };
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         shell.RowStyles.Add(new RowStyle(SizeType.AutoSize)); Controls.Add(shell);
-        tabs = new TabControl { Dock = DockStyle.Fill, Padding = new Point(16, 8) }; shell.Controls.Add(tabs, 0, 0);
+        tabs = new SettingsTabs { Dock = DockStyle.Fill };
+        shell.Controls.Add(tabs, 0, 0);
         TableLayoutPanel Page(string key)
         {
             var page = new TabPage(UiText.Get(key)) { BackColor = BackColor, Padding = new Padding(14), AutoScroll = true };
@@ -50,15 +51,15 @@ public partial class SettingsForm
             control.Margin = new Padding(0, 4, 0, 10); control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             control.AccessibleName = UiText.Get(title); panel.Controls.Add(control, 1, row);
         }
-        CheckBox Check(string key, bool value) => new() { Text = UiText.Get(key), Checked = value, AutoSize = true };
+        CheckBox Check(string key, bool value) => new SettingsCheckBox { Text = UiText.Get(key), Checked = value };
         Button Action(string key, EventHandler handler)
         {
-            var button = new Button { Text = UiText.Get(key), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 2, 8, 2), UseVisualStyleBackColor = true };
+            var button = new Button { Text = UiText.Get(key), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 2, 8, 2), FlatStyle = FlatStyle.Flat };
             button.Click += handler; return button;
         }
         ComboBox Select(string[] values, string selected)
         {
-            var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FormattingEnabled = true, Width = 210 };
+            var box = new SettingsComboBox { FormattingEnabled = true, Width = 210 };
             box.Items.AddRange(values); box.Format += (_, e) => e.Value = UiText.Get((string)e.ListItem);
             box.SelectedItem = selected; if (box.SelectedIndex < 0) box.SelectedIndex = 0; return box;
         }
@@ -68,7 +69,7 @@ public partial class SettingsForm
         language.SelectedIndexChanged += (_, _) => { theme.Language = Enum.Parse<TextClockTheme.LANGUAGE>((string)language.SelectedItem); RefreshPreview(); };
         Row(general, "Interface", interfaceLanguage); Row(general, "ClockLanguage", language);
         Full(general, new Label { Text = UiText.Get("LanguageHint"), AutoSize = true, MaximumSize = new Size(620, 0) });
-        Full(general, new Label { Text = UiText.Get("RestartHint"), AutoSize = true, ForeColor = Color.DimGray });
+        Full(general, new Label { Text = UiText.Get("RestartHint"), AutoSize = true, Tag = "muted" });
         startWithWindows = Check("Startup", AppConfig.GetValue("autoStart", false));
         startMinimized = Check("Minimized", AppConfig.GetValue("startMinimized", false));
         alwaysOnTop = Check("OnTop", AppConfig.GetValue("alwaysOnTop", true));
@@ -81,6 +82,23 @@ public partial class SettingsForm
         appearancePage.Controls.Remove(appearance);
         var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true }; scroller.Controls.Add(appearance);
         split.Controls.Add(scroller, 0, 0); appearancePage.Controls.Add(split);
+        themeChoice = Select(Enum.GetNames<AppTheme>(), appTheme.ToString());
+        themeChoice.SelectedIndexChanged += (_, _) =>
+        {
+            if (initializing) return;
+            appTheme = Enum.Parse<AppTheme>((string)themeChoice.SelectedItem);
+            ApplyPalette(AppPalette.Resolve(appTheme));
+            RefreshPreview(reloadBackground: true);
+        };
+        Row(appearance, "AppTheme", themeChoice);
+        sizeChoice = Select(Enum.GetNames<ClockSize>(), clockSize.ToString());
+        sizeChoice.SelectedIndexChanged += (_, _) =>
+        {
+            if (initializing) return;
+            clockSize = Enum.Parse<ClockSize>((string)sizeChoice.SelectedItem);
+            RenderPreview();
+        };
+        Row(appearance, "ClockSize", sizeChoice);
         activeFont = Action("ActiveFont", (_, _) => ChooseFont(true)); inactiveFont = Action("InactiveFont", (_, _) => ChooseFont(false));
         Row(appearance, "ActiveFont", activeFont); Row(appearance, "InactiveFont", inactiveFont);
         var colors = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
@@ -92,14 +110,18 @@ public partial class SettingsForm
         flicker.CheckedChanged += (_, _) => { theme.Flicker = flicker.Checked; RefreshPreview(); };
         effects.Controls.Add(glow); effects.Controls.Add(flicker); Row(appearance, "Effects", effects);
         background = Select(new[] { "Original", "Brushed", "Rust", "None", "Custom" }, theme.BackgroundTemplate);
-        background.SelectedIndexChanged += (_, _) => { theme.BackgroundTemplate = (string)background.SelectedItem; RefreshPreview(); };
-        Row(appearance, "Background", background); Full(appearance, Action("ChooseImage", (_, _) => BrowseBackground()));
-        backgroundPath = new Label { Text = PathName(theme.BackgroundImagePath), AutoSize = true, MaximumSize = new Size(360, 0), ForeColor = Color.DimGray };
+        background.SelectedIndexChanged += (_, _) => { theme.BackgroundTemplate = (string)background.SelectedItem; RefreshPreview(reloadBackground: true); };
+        Row(appearance, "Background", background);
+        var imageActions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
+        imageActions.Controls.Add(Action("ChooseImage", (_, _) => BrowseBackground()));
+        imageActions.Controls.Add(Action("ResetAppearance", (_, _) => ResetAppearance()));
+        Full(appearance, imageActions);
+        backgroundPath = new Label { Text = PathName(theme.BackgroundImagePath), AutoSize = true, MaximumSize = new Size(360, 0), Tag = "muted" };
         Full(appearance, backgroundPath);
         var previewPanel = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), RowCount = 2 };
         previewPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); previewPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         previewPanel.Controls.Add(new Label { Text = UiText.Get("Preview"), AutoSize = true, Padding = new Padding(0, 8, 0, 12) }, 0, 0);
-        preview = new PictureBox { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, MinimumSize = new Size(100, 100) };
+        preview = new PictureBox { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.CenterImage, MinimumSize = new Size(100, 100) };
         previewPanel.Controls.Add(preview, 0, 1); split.Controls.Add(previewPanel, 1, 0);
 
         var updates = Page("UpdatesAbout");

@@ -8,7 +8,7 @@
 
 An unhurried way to read the time. TextClock lights up words in English or Swedish, stays where you put it, and gives you room to make it your own.
 
-- **Your kind of clock:** choose fonts, active and inactive colors, glow, optional flicker, and a background image.
+- **Your kind of clock** — pick Light, Dark, or Follow Windows, choose a size, and customize the fonts, colors, glow, flicker, and background.
 - **English and Swedish:** choose the clock language and interface language independently, or follow Windows.
 - **Quietly useful:** pin above other windows, minimize to the taskbar, and optionally start with Windows.
 - **Preview as you go:** try appearance changes before saving.
@@ -28,11 +28,11 @@ The app and installer are signed and timestamped with Voltura's existing **self-
 
 ## Make it yours
 
-Open the three-line control in the clock's corner. Use the sliders button for **Settings**, the pin to keep the clock on top, or the minimize button to put it in the taskbar.
+Move the pointer over the clock to reveal its three-line menu, or press **F10** to open it from the keyboard. Use the sliders button for **Settings**, the pin to keep the clock on top, or the minimize button to put it in the taskbar. The pointer-triggered menu hides when the pointer leaves the clock.
 
-Settings has three tabs: **General**, **Appearance**, and **Updates & About**. Choose fonts and colors, try Original, Brushed metal, Rust, a plain background, or your own PNG/JPEG/bitmap, and watch the live preview. Save applies your choices; Cancel leaves the clock unchanged.
+In **Settings → Appearance**, pick **Light**, **Dark**, or **Follow Windows**. The clock controls, tooltips, and settings match your choice. Choose **Small**, **Default**, or **Large** and try fonts, colors, effects, and backgrounds in the live preview. **Reset appearance** restores the defaults for this tab. Choose **Save** to apply your changes. The Windows file picker uses the Windows theme.
 
-![A warmer TextClock appearance](site/assets/clock-warm.png)
+![TextClock in Light mode with its original textured background](site/assets/clock-light.png)
 
 Clock words round to the nearest five minutes. Swedish and English use their own natural wording, including Swedish half-hour expressions. Other Windows display languages fall back to English.
 

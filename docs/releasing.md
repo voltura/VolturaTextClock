@@ -13,7 +13,7 @@ dotnet run --project tests/ClockSmoke -c Release -- --export-media site/assets
 ./scripts/package.ps1
 ```
 
-Review the running app and icon before capturing release media. Packaging requires NSIS and Windows SDK SignTool. Packages go to artifacts/publish; artifacts is disposable build output. Standard and offline setup use the same transactional installer maintenance, payload hashes, health check, and rollback logic adapted from Earner. Desktop shortcuts are optional. Setup runs as the current user; the Microsoft runtime prerequisite may require elevation.
+Review the running app and icon before capturing release media. Run `build-branding.ps1` when changing the artwork and commit the reviewed assets. Packaging uses those checked-in files and requires NSIS and Windows SDK SignTool. Packages go to artifacts/publish. Standard and offline setup use the same transactional installer maintenance, payload hashes, health check, and rollback logic adapted from Earner. Desktop shortcuts are optional. Setup runs as the current user. The Microsoft runtime prerequisite may require elevation.
 
 Signed packaging uses the installer signing configuration in `scripts/signing.json`. Pass `-SigningConfig` to select another configuration or `-Unsigned` to build local development packages. The installer certificate is self-signed and Windows may show a publisher warning.
 

@@ -23,11 +23,18 @@ internal static class Smoke
                 using var image = TextClock.Render(new TextClockTheme { Language = scene.Item2, ActiveColor = scene.Item3, InactiveColor = "#616A77", ActiveFont = "Consolas", InactiveFont = "Consolas", ActiveFontSize = 27, InactiveFontSize = 27 }, new Size(720, 720), new DateTime(2026, 11, 3, 10, 25, 0));
                 image.Save(Path.Combine(args[1], scene.Item1));
             }
+            var appearance = typeof(VolturaTextClockForm).Assembly.GetType("VolturaTextClock.ClockAppearance")!;
+            var source = new TextClockTheme { Language = TextClockTheme.LANGUAGE.English };
+            var display = (TextClockTheme)appearance.GetMethod("ForDisplay", Hidden)!.Invoke(null, new object[] { source, true })!;
+            using var background = (Image)appearance.GetMethod("LoadBackground", Hidden)!.Invoke(null, new object[] { source, true })!;
+            using var light = TextClock.Render(display, new Size(720, 720), new DateTime(2026, 11, 3, 10, 25, 0), background);
+            light.Save(Path.Combine(args[1], "clock-light.png"));
             return;
         }
         Directory.CreateDirectory(Output);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         foreach (var language in new[] { TextClockTheme.LANGUAGE.Swedish, TextClockTheme.LANGUAGE.English })
         {
             for (int minute = 0; minute < 24 * 60; minute++)
@@ -65,12 +72,25 @@ internal static class Smoke
         var program = assembly.GetType("VolturaTextClock.Program")!;
         string settingsFile = Path.Combine(Output, "settings.json");
         Configure(false);
+        Console.WriteLine("Checking clock window, menu and DPI changes");
         using (var form = new VolturaTextClockForm())
         {
             form.Show(); Application.DoEvents();
             Check(form.ShowInTaskbar && form.MinimizeBox, "taskbar minimizing is enabled");
             var picture = (PictureBox)typeof(VolturaTextClockForm).GetField("clockPicBox", Hidden)!.GetValue(form)!;
             Check(picture.Image != null && picture.Image.Size == picture.ClientSize, "visible clock renders at control size");
+            var buttonPanel = picture.Controls.OfType<Panel>().Single();
+            var pointer = typeof(VolturaTextClockForm).GetMethod("SetPointerPresence", Hidden)!;
+            pointer.Invoke(form, new object[] { false });
+            Check(!buttonPanel.Visible, "menu is hidden away from the clock");
+            pointer.Invoke(form, new object[] { true });
+            Check(buttonPanel.Visible && buttonPanel.Controls.Cast<Control>().Count(button => button.Visible) == 1, "hover reveals the menu button");
+            typeof(VolturaTextClockForm).GetMethod("ToggleButtons", Hidden)!.Invoke(form, null);
+            Check(buttonPanel.Controls.Cast<Control>().All(button => button.Visible), "expanding the menu shows the clock controls");
+            pointer.Invoke(form, new object[] { false });
+            Check(!buttonPanel.Visible, "leaving the clock hides the expanded menu");
+            pointer.Invoke(form, new object[] { true });
+            Check(buttonPanel.Controls.Cast<Control>().Count(button => button.Visible) == 1, "returning to the clock shows a collapsed menu");
             foreach (int size in new[] { 600, 720, 480 })
             {
                 form.ClientSize = new Size(size, size); Application.DoEvents();
@@ -111,6 +131,59 @@ internal static class Smoke
             form.Close();
         }
         Configure(false);
+        foreach (var (themeName, sizeName, side) in new[] { ("Light", "Small", 320), ("Dark", "Large", 640), ("System", "Default", 480) })
+        {
+            Configure(false, themeName, sizeName);
+            using var form = new VolturaTextClockForm();
+            form.Show(); Application.DoEvents();
+            var area = Screen.FromControl(form).WorkingArea;
+            int expected = (int)Math.Round(side * form.DeviceDpi / 96f);
+            if (area.Width > 0 && area.Height > 0)
+                expected = Math.Max(1, Math.Min(expected, Math.Min(area.Width, area.Height) - (int)Math.Round(16 * form.DeviceDpi / 96f)));
+            Check(form.ClientSize == new Size(expected, expected), $"{sizeName} preset stays square and fits its monitor");
+            var picture = (PictureBox)typeof(VolturaTextClockForm).GetField("clockPicBox", Hidden)!.GetValue(form)!;
+            if (themeName != "System" && !SystemInformation.HighContrast)
+                Check((((Bitmap)picture.Image!).GetPixel(0, 0).GetBrightness() > .5f) == (themeName == "Light"), $"{themeName} renders the themed clock face");
+            form.Close();
+        }
+        Configure(false, "Light", "Small", "{\"ActiveColor\":\"#FFFFFF\",\"BackgroundTemplate\":\"None\"}");
+        using (var form = new VolturaTextClockForm())
+        {
+            form.Show(); Application.DoEvents();
+            var picture = (PictureBox)typeof(VolturaTextClockForm).GetField("clockPicBox", Hidden)!.GetValue(form)!;
+            Check(((Bitmap)picture.Image!).GetPixel(0, 0).GetBrightness() < .5f,
+                "legacy white letters keep a dark plain canvas in Light mode");
+            form.Close();
+        }
+        Configure(false, "Dark", "Small", "{\"ActiveColor\":\"#292521\",\"InactiveColor\":\"#FFFFFF\",\"BackgroundTemplate\":\"None\"}");
+        using (var form = new VolturaTextClockForm())
+        {
+            form.Show(); Application.DoEvents();
+            if (!SystemInformation.HighContrast)
+            {
+                var canvas = typeof(VolturaTextClockForm).GetField("canvas", Hidden)!.GetValue(form)!;
+                var canvasType = canvas.GetType();
+                Check(canvasType.GetProperty("Light")!.GetValue(canvas) is false, "conflicting custom colors retain the chosen dark canvas");
+                Check(canvasType.GetProperty("ActiveOutline")!.GetValue(canvas) is Color &&
+                    canvasType.GetProperty("InactiveOutline")!.GetValue(canvas) is null,
+                    "the low-contrast active letters gain an outline without changing readable inactive letters");
+            }
+            form.Close();
+        }
+        Configure(false, "Light", "Small", "{\"ActiveColor\":\"#909090\",\"InactiveColor\":\"#202020\",\"BackgroundTemplate\":\"None\",\"Glow\":false,\"Flicker\":true}");
+        using (var form = new VolturaTextClockForm())
+        {
+            form.Show(); Application.DoEvents();
+            if (!SystemInformation.HighContrast)
+            {
+                var canvas = typeof(VolturaTextClockForm).GetField("canvas", Hidden)!.GetValue(form)!;
+                Check(canvas.GetType().GetProperty("ActiveOutline")!.GetValue(canvas) is Color,
+                    "the active color stays outlined throughout flicker");
+            }
+            form.Close();
+        }
+        Configure(false);
+        Console.WriteLine("Checking Appearance preview, Save and reset");
         using (var settings = new SettingsForm())
         {
             settings.Show(); Application.DoEvents();
@@ -139,6 +212,14 @@ internal static class Smoke
             var flickerOption = (CheckBox)typeof(SettingsForm).GetField("flicker", Hidden)!.GetValue(settings)!;
             var animation = (System.Windows.Forms.Timer)typeof(SettingsForm).GetField("previewTimer", Hidden)!.GetValue(settings)!;
             var animatedPreview = (PictureBox)typeof(SettingsForm).GetField("preview", Hidden)!.GetValue(settings)!;
+            var themeSelection = (ComboBox)typeof(SettingsForm).GetField("themeChoice", Hidden)!.GetValue(settings)!;
+            var sizeSelection = (ComboBox)typeof(SettingsForm).GetField("sizeChoice", Hidden)!.GetValue(settings)!;
+            sizeSelection.SelectedItem = "Small";
+            int smallPreview = animatedPreview.Image!.Width;
+            sizeSelection.SelectedItem = "Large";
+            Check(animatedPreview.Image!.Width > smallPreview, "clock size changes the live preview");
+            themeSelection.SelectedItem = "Dark";
+            if (!SystemInformation.HighContrast) Check(settings.BackColor.GetBrightness() < .5f, "Dark applies immediately to settings");
             flickerOption.Checked = true;
             Check(animation.Enabled, "flicker checkbox starts preview animation");
             using (var firstFrame = new Bitmap(animatedPreview.Image!))
@@ -174,6 +255,22 @@ internal static class Smoke
             var theme = (TextClockTheme)typeof(SettingsForm).GetField("theme", Hidden)!.GetValue(reopened)!;
             Check(theme.Language == TextClockTheme.LANGUAGE.English, "language persists after reopening settings");
             Check(theme.ActiveColor == "#AADDFF" && theme.ActiveItalic && theme.Flicker, "appearance options persist");
+            string saved = File.ReadAllText(settingsFile);
+            var themeSelection = (ComboBox)typeof(SettingsForm).GetField("themeChoice", Hidden)!.GetValue(reopened)!;
+            var sizeSelection = (ComboBox)typeof(SettingsForm).GetField("sizeChoice", Hidden)!.GetValue(reopened)!;
+            Check(Equals(themeSelection.SelectedItem, "Dark") && Equals(sizeSelection.SelectedItem, "Large"), "theme and size persist");
+            typeof(SettingsForm).GetMethod("ResetAppearance", Hidden)!.Invoke(reopened, null);
+            var reset = (TextClockTheme)typeof(SettingsForm).GetField("theme", Hidden)!.GetValue(reopened)!;
+            Check(Equals(themeSelection.SelectedItem, "System") && Equals(sizeSelection.SelectedItem, "Default"), "reset restores default theme and size");
+            Check(JsonConvert.SerializeObject(reset) == JsonConvert.SerializeObject(new TextClockTheme { Language = TextClockTheme.LANGUAGE.English }),
+                "reset restores all clock appearance settings while preserving clock language");
+            Check(File.ReadAllText(settingsFile) == saved, "reset remains unsaved until confirmed");
+            typeof(SettingsForm).GetMethod("SaveSettings", Hidden)!.Invoke(reopened, null);
+        }
+        using (var resetSettings = new SettingsForm())
+        {
+            var reset = (TextClockTheme)typeof(SettingsForm).GetField("theme", Hidden)!.GetValue(resetSettings)!;
+            Check(reset.Language == TextClockTheme.LANGUAGE.English && !reset.Flicker && !reset.ActiveItalic, "saved reset survives reopening");
         }
         var checker = assembly.GetType("VolturaTextClock.UpdateChecker")!;
         var compare = checker.GetMethod("TryGetNewerVersion", Hidden)!;
@@ -184,9 +281,9 @@ internal static class Smoke
         Console.WriteLine("PASS taskbar/restore, startup, settings persistence and update version handling");
         Console.WriteLine("Rendered previews: " + Output);
 
-        void Configure(bool minimized)
+        void Configure(bool minimized, string appTheme = "System", string clockSize = "Default", string clockTheme = "{}")
         {
-            File.WriteAllText(settingsFile, JsonConvert.SerializeObject(new { appSettings = new { autoStart = false, startMinimized = minimized, alwaysOnTop = false, automaticUpdateCheck = false, mainFormLocation = "40,40", clockTheme = "{}" } }));
+            File.WriteAllText(settingsFile, JsonConvert.SerializeObject(new { appSettings = new { autoStart = false, startMinimized = minimized, alwaysOnTop = false, automaticUpdateCheck = false, mainFormLocation = "40,40", clockTheme, appTheme, clockSize } }));
             program.GetField("ConfigurationFile", Hidden)!.SetValue(null, settingsFile);
             if (program.GetField("AppConfig", Hidden)!.GetValue(null) is IDisposable previous) previous.Dispose();
             program.GetField("AppConfig", Hidden)!.SetValue(null, new ConfigurationBuilder().AddJsonFile(settingsFile).Build());

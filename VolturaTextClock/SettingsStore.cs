@@ -11,7 +11,7 @@ internal static class SettingsStore
     private static readonly object Gate = new();
     internal static readonly string Defaults = """
         {"appSettings":{"alwaysOnTop":true,"autoStart":false,"startMinimized":false,
-        "automaticUpdateCheck":false,"interfaceLanguage":"System","clockTheme":"{}",
+        "automaticUpdateCheck":false,"interfaceLanguage":"System","appTheme":"System","clockSize":"Default","clockTheme":"{}",
         "mainFormLocation":"40,40","logFileSizeMB":10}}
         """;
 
