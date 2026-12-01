@@ -32,7 +32,7 @@ Move the pointer over the clock to reveal its three-line menu, or press **F10** 
 
 In **Settings → Appearance**, pick **Light**, **Dark**, or **Follow Windows**. The clock controls, tooltips, and settings match your choice. Choose **Small**, **Default**, or **Large** and try fonts, colors, effects, and backgrounds in the live preview. **Reset appearance** restores the defaults for this tab. Choose **Save** to apply your changes.
 
-![A warmer TextClock appearance](site/assets/clock-warm.png)
+![TextClock in Light mode with its original textured background](site/assets/clock-light.png)
 
 Clock words round to the nearest five minutes. Swedish and English use their own natural wording, including Swedish half-hour expressions. Other Windows display languages fall back to English.
 

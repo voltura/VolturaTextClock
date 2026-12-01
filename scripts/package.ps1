@@ -37,7 +37,6 @@ try {
         return $path
     }
     if (-not $SkipChecks) { & "$PSScriptRoot/verify.ps1" }
-    & "$PSScriptRoot/build-branding.ps1"
     $publish = Join-Path $root 'artifacts/publish'
     New-Item -ItemType Directory -Force $publish | Out-Null
     foreach ($variant in @('standard','full')) {
